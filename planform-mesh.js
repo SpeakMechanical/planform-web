@@ -1,0 +1,100 @@
+// Planform Mesh: read STL (binary or ASCII) and OBJ files into a triangle soup (9 numbers per triangle),
+// and pack soups compactly for storage. No dependencies: Planform 3D loads it as window.PlanformMesh,
+// node's tests with require().
+(function (root, factory) {
+  const m = factory();
+  if (typeof module === 'object' && module.exports) module.exports = m; else root.PlanformMesh = m;
+})(typeof self !== 'undefined' ? self : this, function () {
+'use strict';
+
+class MeshError extends Error {}
+
+function isBinarySTL(buf) {
+  if (buf.byteLength < 84) return false;
+  const n = new DataView(buf).getUint32(80, true);
+  if (84 + n * 50 === buf.byteLength) return true; // the size matches the triangle count exactly
+  const head = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 512)));
+  return !/^\s*solid[\s\S]*facet/i.test(head);
+}
+function parseSTL(buf) {
+  if (isBinarySTL(buf)) {
+    const dv = new DataView(buf), n = dv.getUint32(80, true);
+    if (84 + n * 50 > buf.byteLength) throw new MeshError('This STL file is cut short.');
+    const out = new Float32Array(n * 9);
+    for (let t = 0; t < n; t++) { const o = 84 + t * 50 + 12; for (let k = 0; k < 9; k++) out[t * 9 + k] = dv.getFloat32(o + k * 4, true); }
+    return out;
+  }
+  const text = new TextDecoder().decode(new Uint8Array(buf)), out = [];
+  const re = /vertex\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)/g; let m;
+  while ((m = re.exec(text))) out.push(+m[1], +m[2], +m[3]);
+  if (!out.length || out.length % 9) throw new MeshError('No triangles found in this STL file.');
+  return Float32Array.from(out);
+}
+function parseOBJ(text) {
+  const v = [], out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim(); if (!line || line[0] === '#') continue;
+    const parts = line.split(/\s+/);
+    if (parts[0] === 'v') v.push([+parts[1], +parts[2], +parts[3]]);
+    else if (parts[0] === 'f') {
+      const idx = parts.slice(1).map(p => { const i = parseInt(p.split('/')[0], 10); return i < 0 ? v.length + i : i - 1; });
+      if (idx.some(i => !(i >= 0 && i < v.length))) throw new MeshError('This OBJ file has a face that points to a missing vertex.');
+      for (let k = 1; k < idx.length - 1; k++) out.push(...v[idx[0]], ...v[idx[k]], ...v[idx[k + 1]]);
+    }
+  }
+  if (!out.length) throw new MeshError('No faces found in this OBJ file.');
+  return Float32Array.from(out);
+}
+function read(name, buf) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (ext === 'stl') return parseSTL(buf);
+  if (ext === 'obj') return parseOBJ(new TextDecoder().decode(new Uint8Array(buf)));
+  throw new MeshError('Planform can import .stl and .obj meshes.');
+}
+function signedVolume(P) {
+  let v = 0;
+  for (let i = 0; i < P.length; i += 9) v += P[i] * (P[i + 4] * P[i + 8] - P[i + 5] * P[i + 7]) - P[i + 1] * (P[i + 3] * P[i + 8] - P[i + 5] * P[i + 6]) + P[i + 2] * (P[i + 3] * P[i + 7] - P[i + 4] * P[i + 6]);
+  return v / 6;
+}
+// tidy an imported mesh: drop degenerate triangles, wind it outward, and sit it centred on the floor
+function prepare(P) {
+  const keep = [];
+  for (let i = 0; i < P.length; i += 9) {
+    const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2], vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) > 1e-12) keep.push(i);
+  }
+  const out = new Float32Array(keep.length * 9); keep.forEach((i, t) => out.set(P.subarray(i, i + 9), t * 9));
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < out.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], out[i + k]); max[k] = Math.max(max[k], out[i + k]); }
+  const shift = [-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -min[2]];
+  for (let i = 0; i < out.length; i += 3) for (let k = 0; k < 3; k++) out[i + k] += shift[k];
+  const flipped = signedVolume(out) < 0;
+  if (flipped) for (let i = 0; i < out.length; i += 9) for (let k = 0; k < 3; k++) { const t = out[i + 3 + k]; out[i + 3 + k] = out[i + 6 + k]; out[i + 6 + k] = t; }
+  // a closed mesh has every edge shared by two faces; an edge split where another face's corner sits on it
+  // (common after boolean cuts) still counts as closed when its pieces lie along a longer edge
+  const edges = new Map(), key = i => `${Math.round(out[i] * 1e4)},${Math.round(out[i + 1] * 1e4)},${Math.round(out[i + 2] * 1e4)}`;
+  for (let i = 0; i < out.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], [6, 0]]) {
+    const ka = key(i + a), kb = key(i + b), k = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+    const e = edges.get(k); if (e) e.n++; else edges.set(k, { n: 1, p: [out[i + a], out[i + a + 1], out[i + a + 2]], q: [out[i + b], out[i + b + 1], out[i + b + 2]] });
+  }
+  const loose = [...edges.values()].filter(e => e.n === 1);
+  const diag = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1, h = diag / 40, eps = diag * 1e-5, grid = new Map();
+  const cell = v => `${Math.floor(v[0] / h)},${Math.floor(v[1] / h)},${Math.floor(v[2] / h)}`;
+  loose.forEach((e, i) => { const L = Math.hypot(e.q[0] - e.p[0], e.q[1] - e.p[1], e.q[2] - e.p[2]), n = Math.max(1, Math.ceil(L / (h / 2))); for (let s = 0; s <= n; s++) { const t = s / n, c = cell([0, 1, 2].map(k => e.p[k] + (e.q[k] - e.p[k]) * t)); let a = grid.get(c); if (!a) grid.set(c, a = new Set()); a.add(i); } });
+  const onSeg = (m, e) => { const d = [0, 1, 2].map(k => e.q[k] - e.p[k]), L2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2; if (!L2) return false; const t = ((m[0] - e.p[0]) * d[0] + (m[1] - e.p[1]) * d[1] + (m[2] - e.p[2]) * d[2]) / L2; if (t < -1e-6 || t > 1 + 1e-6) return false; return Math.hypot(e.p[0] + d[0] * t - m[0], e.p[1] + d[1] * t - m[1], e.p[2] + d[2] * t - m[2]) < eps; };
+  let open = 0;
+  loose.forEach((e, i) => {
+    const m = [0, 1, 2].map(k => (e.p[k] + e.q[k]) / 2), g = m.map(v => Math.floor(v / h));
+    let partner = false; // look in the neighbouring cells too: a long edge's samples may fall just across a cell boundary
+    search: for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++)
+      for (const j of grid.get(`${g[0] + a},${g[1] + b},${g[2] + d}`) || []) if (j !== i && onSeg(m, loose[j])) { partner = true; break search; }
+    if (!partner) open++;
+  });
+  return { soup: out, triangles: out.length / 9, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], volume: Math.abs(signedVolume(out)), flipped, openEdges: open, dropped: P.length / 9 - keep.length };
+}
+// compact storage: Float32 bytes as base64
+function pack(soup) { const b = new Uint8Array(soup.buffer, soup.byteOffset, soup.byteLength); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+function unpack(b64) { const s = atob(b64), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return new Float32Array(b.buffer); }
+
+return { read, parseSTL, parseOBJ, prepare, pack, unpack, MeshError };
+});

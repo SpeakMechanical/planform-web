@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Planform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one CAD workspace. Command bar on top, document tabs under it, the active document (or Home) fills the rest. */
+:root{
+  --chrome:#dfe5eb; --panel:#f3f6f8; --paper:#fbfcfd; --ink:#16202b; --muted:#5b6978; --rule:#cdd5dd;
+  --accent:#1c5bc9; --accent-ink:#ffffff; --accent-soft:#1c5bc91a; --part:#3f78c9; --drawing:#16a08e; --assembly:#b5651d; --err:#b3261e;
+  --f-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,"Courier New",monospace;
+  --f-display:"IBM Plex Sans Condensed","IBM Plex Sans","Arial Narrow",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --chrome:#0b1015; --panel:#131a21; --paper:#0e1318; --ink:#d6dfe7; --muted:#8696a6; --rule:#233140;
+  --accent:#5c9cff; --accent-ink:#04101f; --accent-soft:#5c9cff22; --part:#6fa3ec; --drawing:#3cc4b1; --assembly:#e39a5a; --err:#ff8a80;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --chrome:#0b1015; --panel:#131a21; --paper:#0e1318; --ink:#d6dfe7; --muted:#8696a6; --rule:#233140;
+  --accent:#5c9cff; --accent-ink:#04101f; --accent-soft:#5c9cff22; --part:#6fa3ec; --drawing:#3cc4b1; --assembly:#e39a5a; --err:#ff8a80;
+  color-scheme:dark}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--chrome);color:var(--ink);font:14px/1.4 var(--f-ui);overflow:hidden;padding-top:env(safe-area-inset-top,0px)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+#ws{height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+
+/* command bar */
+.cmdbar{display:flex;align-items:center;gap:6px;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:8px;font-family:var(--f-display);font-weight:600;font-size:15px;letter-spacing:.1em;text-transform:uppercase;margin-right:12px;white-space:nowrap}
+.logo svg{width:22px;height:22px;color:var(--accent)}
+.cmd{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:4px 8px;border:1px solid transparent;border-radius:4px;background:none;font-size:11.5px;line-height:1.2}
+.cmd svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.cmd:hover{background:var(--accent-soft);border-color:var(--rule)}
+.cmd:disabled{opacity:.4;cursor:default;background:none;border-color:transparent}
+.sep{width:1px;align-self:stretch;background:var(--rule);margin:2px 6px}
+.cmdbar .grow{flex:1}
+.hint{font-size:12px;color:var(--muted);max-width:42ch;text-align:right}
+
+/* document tabs */
+.tabs{display:flex;align-items:flex-end;gap:2px;padding:6px 8px 0;background:var(--chrome);border-bottom:1px solid var(--rule);overflow-x:auto;scrollbar-width:thin}
+.tab{display:flex;align-items:center;gap:7px;padding:6px 8px 6px 11px;border:1px solid var(--rule);border-bottom:none;border-radius:5px 5px 0 0;background:var(--panel);font-size:13px;white-space:nowrap;max-width:240px;min-width:0;opacity:.78;position:relative;top:1px}
+.tab[aria-selected="true"]{background:var(--paper);opacity:1;border-bottom:1px solid var(--paper)}
+.tab .ic{width:15px;height:15px;flex:none}
+.tab .nm{overflow:hidden;text-overflow:ellipsis;border:none;background:none;padding:0;text-align:left;font:inherit}
+.tab input.nm{width:140px;border:1px solid var(--accent);border-radius:3px;padding:0 4px;background:var(--paper)}
+.tab .x{border:none;background:none;width:20px;height:20px;border-radius:3px;display:grid;place-items:center;color:var(--muted);padding:0;flex:none}
+.tab .x:hover{background:var(--accent-soft);color:var(--ink)}
+.tab .x svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.8}
+
+/* documents */
+.docs{position:relative;background:var(--paper);min-height:0}
+.docs iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--paper)}
+
+/* home */
+.home{position:absolute;inset:0;overflow-y:auto;padding:28px 24px 40px}
+.home-in{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+.home h1{margin:0;font-family:var(--f-display);font-weight:600;font-size:28px;letter-spacing:.02em;text-wrap:balance}
+.home h1 small{display:block;font-family:var(--f-ui);font-weight:400;font-size:14px;color:var(--muted);letter-spacing:0;margin-top:4px}
+.starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.start{display:flex;gap:14px;align-items:flex-start;text-align:left;padding:16px;border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
+.start:hover{border-color:var(--accent)}
+.start svg{width:40px;height:40px;flex:none;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.start b{display:block;font-size:15px;margin-bottom:3px}
+.start span{font-size:13px;color:var(--muted)}
+.home h2{margin:0 0 8px;font-family:var(--f-display);font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.recent{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
+.recent table{width:100%;border-collapse:collapse;font-size:13.5px}
+.recent th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:8px 12px;border-bottom:1px solid var(--rule)}
+.recent td{padding:7px 12px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.recent tr:last-child td{border-bottom:none}
+.recent tbody tr:hover{background:var(--accent-soft)}
+.recent .when{font-family:var(--f-mono);font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.recent .open{display:flex;align-items:center;gap:9px;border:none;background:none;padding:0;font-weight:500;text-align:left}
+.recent .open svg{width:18px;height:18px;flex:none}
+.recent .acts{display:flex;gap:6px;justify-content:flex-end}
+.lnk{border:1px solid var(--rule);background:var(--paper);border-radius:4px;padding:2px 9px;font-size:12.5px}
+.lnk.danger{color:var(--err);border-color:var(--err)}
+.kind{font-size:11.5px;font-family:var(--f-mono);letter-spacing:.04em;text-transform:uppercase}
+.kind.part{color:var(--part)} .kind.drawing{color:var(--drawing)} .kind.assembly{color:var(--assembly)}
+.empty{padding:22px;color:var(--muted);font-size:13.5px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;font-size:13px;color:var(--muted)}
+.notes div{border-left:2px solid var(--rule);padding:2px 0 2px 12px}
+.notes b{color:var(--ink);font-weight:500;display:block;margin-bottom:2px}
+
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:7px 14px;font-size:13px;max-width:calc(100% - 32px);box-shadow:0 4px 16px #0002;z-index:5}
+.toast.err{color:var(--err);border-color:var(--err)}
+
+@media (max-width:700px){ .cmd{min-width:52px;padding:4px 4px} .hint{display:none} .logo{margin-right:4px} .home{padding:20px 16px 32px} }
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="ws">
+  <header class="cmdbar" aria-label="Planform commands">
+    <div class="logo">
+      <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M11 2l8 4.5v9L11 20l-8-4.5v-9z"/><path d="M3 6.5L11 11l8-4.5M11 11v9"/><path d="M6 13.5l3 1.7" stroke-width="1.2"/></svg>
+      Planform
+    </div>
+    <button class="cmd" id="cNewPart" title="New 3D part (Ctrl+Shift+N in the desktop app)"><svg viewBox="0 0 22 22"><path d="M11 3l7 3.5v9L11 19l-7-3.5v-9z"/><path d="M4 6.5L11 10l7-3.5M11 10v9"/></svg>New Part</button>
+    <button class="cmd" id="cNewDrawing" title="New 2D drawing"><svg viewBox="0 0 22 22"><rect x="3" y="4" width="16" height="14" rx="1"/><path d="M6 14l4-6 3 4 3-2M3 16h16"/></svg>New Drawing</button>
+    <button class="cmd" id="cNewAsm" title="New assembly of parts, placed with mates"><svg viewBox="0 0 22 22"><path d="M7 3l5 2.5v5L7 13l-5-2.5v-5z"/><path d="M15 9l5 2.5v5L15 19l-5-2.5"/><path d="M12 10.5l3 1.5"/></svg>New Assembly</button>
+    <button class="cmd" id="cOpen" title="Open a Planform file, a DXF drawing, or an STL or OBJ mesh"><svg viewBox="0 0 22 22"><path d="M3 6h6l2 2h8v10H3z"/></svg>Open…</button>
+    <input type="file" id="fOpen" accept=".json,.dxf,.stl,.obj,application/json" multiple hidden>
+    <button class="cmd" id="cSave" title="Save the active document as a file"><svg viewBox="0 0 22 22"><path d="M4 3h11l3 3v13H4z"/><path d="M7 3v5h7V3M7 19v-6h8v6"/></svg>Save</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="cmd" id="cMakeDrawing" title="Make a 2D drawing with front, top and right views of this part"><svg viewBox="0 0 22 22"><path d="M8 3l5 2.5v6L8 14l-5-2.5v-6z"/><rect x="11" y="10" width="8" height="9" rx="1"/><path d="M13 13h4M13 16h3"/></svg>Make Drawing</button>
+    <button class="cmd" id="cMakePart" title="Extrude or revolve this drawing into a 3D part"><svg viewBox="0 0 22 22"><rect x="3" y="11" width="8" height="8" rx="1"/><path d="M14 4l5 2.5v6L14 15l-5-2.5v-6z"/><path d="M7 9V5h3"/></svg>Make Part</button>
+    <span class="grow"></span>
+    <span class="hint" id="hint">Documents save automatically on this computer. Use Save to keep a file copy.</span>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Open documents"></nav>
+
+  <main class="docs" id="docs">
+    <section class="home" id="home" role="tabpanel" aria-label="Home">
+      <div class="home-in">
+        <h1>Welcome to Planform<small>Parts, drawings, assemblies and stress simulation in one workspace. Units: mm, N, MPa.</small></h1>
+        <div class="starts">
+          <button class="start" data-new="part">
+            <svg viewBox="0 0 40 40" stroke="var(--part)"><path d="M20 4l14 7.5v17L20 36 6 28.5v-17z"/><path d="M6 11.5L20 19l14-7.5M20 19v17"/></svg>
+            <div><b>New part</b><span>Model a 3D solid from shapes, cut holes, revolve and pattern, then simulate it.</span></div>
+          </button>
+          <button class="start" data-new="drawing">
+            <svg viewBox="0 0 40 40" stroke="var(--drawing)"><rect x="5" y="7" width="30" height="26" rx="1.5"/><path d="M10 26l7-10 6 7 5-4M5 29h30"/></svg>
+            <div><b>New drawing</b><span>Draft in 2D with a command line, snaps and dimensions. Export DXF, or simulate a plate.</span></div>
+          </button>
+          <button class="start" data-new="assembly">
+            <svg viewBox="0 0 40 40" stroke="var(--assembly)"><path d="M13 5l9 4.5v9L13 23l-9-4.5v-9z"/><path d="M27 17l9 4.5v9L27 35l-9-4.5"/><path d="M22 18.5l5 3M4 9.5l9 4.5 9-4.5M13 14v9"/></svg>
+            <div><b>New assembly</b><span>Put parts together: insert them, mate faces and axes, check for interference and list the parts.</span></div>
+          </button>
+          <button class="start" id="sOpen">
+            <svg viewBox="0 0 40 40" stroke="var(--muted)"><path d="M5 10h11l3 3h16v19H5z"/><path d="M5 17h30"/></svg>
+            <div><b>Open a file</b><span>Planform part, drawing or assembly files, DXF from AutoCAD or LibreCAD, and STL or OBJ meshes.</span></div>
+          </button>
+          <button class="start" id="sExamples">
+            <svg viewBox="0 0 40 40" stroke="var(--accent)"><path d="M8 30l9-20 4 9 3-5 8 16z"/><circle cx="29" cy="10" r="3"/></svg>
+            <div><b>Open the examples</b><span>A bracket plate as a 3D part and as a dimensioned 2D drawing.</span></div>
+          </button>
+        </div>
+        <div>
+          <h2>Recent documents</h2>
+          <div class="recent" id="recent"></div>
+        </div>
+        <div class="notes">
+          <div><b>Part to drawing</b>In a part, click Make Drawing. Planform lays out front, top and right views in a new drawing, ready for dimensions.</div>
+          <div><b>Drawing to part</b>In a drawing, click Make Part. Closed outlines become a solid by extrusion or revolve, and inner shapes become holes.</div>
+          <div><b>Assemblies</b>In an assembly, insert parts as components and mate them. A component is a link: edit the part and the assembly follows.</div>
+          <div><b>Saving</b>Every change is kept on this computer as you work. Save writes a file you can back up, share or open elsewhere.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const REG = 'planform-docs', TABS = 'planform-tabs';
+const KIND = {
+  part: { label: 'Part', page: 'planform-3d.html', key: 'planform-3d-v1-doc-', ext: '.planform-part.json' },
+  drawing: { label: 'Drawing', page: 'planform-cad.html', key: 'planform-cad-v1-doc-', ext: '.planform-drawing.json' },
+  assembly: { label: 'Assembly', page: 'planform-asm.html', key: 'planform-asm-v1-doc-', ext: '.planform-assembly.json' },
+};
+const APP = { part: 'planform-3d', drawing: 'planform-cad', assembly: 'planform-asm' };
+const ICON = {
+  part: '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="var(--part)" stroke-width="1.4" stroke-linejoin="round"><path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7z"/><path d="M2.5 4.5L8 7.5l5.5-3M8 7.5v7"/></svg>',
+  drawing: '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="var(--drawing)" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M4.5 10.5l3-4 2.5 3 2-1.5"/></svg>',
+  assembly: '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="var(--assembly)" stroke-width="1.4" stroke-linejoin="round"><path d="M5.5 1.5l4 2v4l-4 2-4-2v-4z"/><path d="M11 7l3.5 1.8v4L11 14.5l-3.5-1.7"/></svg>',
+  home: '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 7.5L8 2.5l6 5M3.5 6.5V13.5h9V6.5"/></svg>',
+};
+const X = '<svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
+
+/* ---------- registry (documents live in localStorage, one key per document) ---------- */
+const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { toast('This computer’s storage is full or blocked, so changes may not be kept.', true); } };
+let docs = read(REG, []);
+let tabState = read(TABS, { open: [], active: 'home' });
+const saveReg = () => write(REG, docs);
+const saveTabs = () => write(TABS, tabState);
+const docById = id => docs.find(d => d.id === id);
+const dataKey = d => KIND[d.kind].key + d.id;
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function uniqueName(base) { let n = 1, name = `${base} ${n}`; while (docs.some(d => d.name === name)) name = `${base} ${++n}`; return name; }
+function createDoc(kind, name, data, pendingImport) {
+  const d = { id: newId(), kind, name: name || uniqueName(KIND[kind].label), created: Date.now(), modified: Date.now() };
+  docs.unshift(d); saveReg();
+  if (data) write(dataKey(d), data);
+  if (pendingImport) write('planform-import-' + d.id, pendingImport);
+  return d;
+}
+function removeDocData(d) {
+  try { const pre = dataKey(d); for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && (k === pre || k.startsWith(pre + '-'))) localStorage.removeItem(k); } localStorage.removeItem('planform-import-' + d.id); } catch (_) {}
+}
+// documents edited inside a tab write their own key; notice that to keep "modified" times current
+window.addEventListener('storage', e => {
+  if (!e.key) return;
+  for (const d of docs) if (e.key === dataKey(d)) { d.modified = Date.now(); saveReg(); if (tabState.active === 'home') renderHome(); return; }
+});
+
+/* ---------- tabs and frames ---------- */
+const frames = new Map();
+function frameFor(d) {
+  let f = frames.get(d.id);
+  if (!f) {
+    f = document.createElement('iframe');
+    f.title = `${d.name} (${KIND[d.kind].label})`; f.dataset.id = d.id;
+    f.src = `${KIND[d.kind].page}?doc=${encodeURIComponent(d.id)}`;
+    f.loaded = new Promise(res => f.addEventListener('load', () => res(f), { once: true }));
+    $('#docs').appendChild(f); frames.set(d.id, f);
+  }
+  return f;
+}
+function openDoc(id) {
+  const d = docById(id); if (!d) return;
+  if (!tabState.open.includes(id)) tabState.open.push(id);
+  activate(id);
+  return frameFor(d).loaded;
+}
+function activate(id) {
+  tabState.active = id; saveTabs();
+  $('#home').hidden = id !== 'home';
+  for (const [fid, f] of frames) f.hidden = fid !== id;
+  const f = frames.get(id);
+  if (f) setTimeout(() => { try { f.contentWindow.focus(); } catch (_) {} }, 0);
+  renderTabs(); syncCommands();
+  if (id === 'home') renderHome();
+  const d = docById(id); document.title = d ? `${d.name} – Planform` : 'Planform';
+}
+function closeDoc(id) {
+  tabState.open = tabState.open.filter(x => x !== id);
+  const f = frames.get(id); if (f) { f.remove(); frames.delete(id); }
+  if (tabState.active === id) activate(tabState.open[tabState.open.length - 1] || 'home'); else { saveTabs(); renderTabs(); }
+}
+function renderTabs() {
+  const t = $('#tabs');
+  const tab = (id, icon, name, closable) => `<div class="tab" role="tab" data-tab="${id}" aria-selected="${tabState.active === id}" tabindex="0">${icon}<span class="nm" data-name="${id}">${esc(name)}</span>${closable ? `<button class="x" data-close="${id}" title="Close" aria-label="Close ${esc(name)}">${X}</button>` : ''}</div>`;
+  t.innerHTML = tab('home', ICON.home, 'Home', false) + tabState.open.map(id => { const d = docById(id); return d ? tab(id, ICON[d.kind], d.name, true) : ''; }).join('');
+}
+$('#tabs').addEventListener('click', e => {
+  const c = e.target.closest('[data-close]'); if (c) { e.stopPropagation(); return closeDoc(c.dataset.close); }
+  const t = e.target.closest('[data-tab]'); if (t && !e.target.closest('input')) activate(t.dataset.tab);
+});
+$('#tabs').addEventListener('keydown', e => { const t = e.target.closest('[data-tab]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); activate(t.dataset.tab); } });
+$('#tabs').addEventListener('auxclick', e => { const t = e.target.closest('[data-tab]'); if (e.button === 1 && t && t.dataset.tab !== 'home') closeDoc(t.dataset.tab); });
+$('#tabs').addEventListener('dblclick', e => { const n = e.target.closest('[data-name]'); if (n && n.dataset.name !== 'home') startRename(n.dataset.name, n); });
+function startRename(id, el) {
+  const d = docById(id); if (!d) return;
+  const inp = document.createElement('input'); inp.className = 'nm'; inp.value = d.name; inp.setAttribute('aria-label', 'Document name');
+  el.replaceWith(inp); inp.focus(); inp.select();
+  const done = ok => { if (ok && inp.value.trim()) { d.name = inp.value.trim().slice(0, 80); saveReg(); const f = frames.get(id); if (f) f.title = `${d.name} (${KIND[d.kind].label})`; } renderTabs(); if (tabState.active === 'home') renderHome(); if (tabState.active === id) document.title = `${d.name} – Planform`; };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+  inp.addEventListener('blur', () => done(true), { once: true });
+}
+
+/* ---------- home ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function when(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)} min ago`; if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+let confirmDel = null;
+function renderHome() {
+  const box = $('#recent');
+  if (!docs.length) { box.innerHTML = '<p class="empty">No documents yet. Start a new part, drawing or assembly above, or open the examples to see what Planform can do.</p>'; return; }
+  const rows = docs.slice().sort((a, b) => b.modified - a.modified);
+  box.innerHTML = `<table><thead><tr><th>Name</th><th>Type</th><th>Modified</th><th><span hidden>Actions</span></th></tr></thead><tbody>${rows.map(d => `<tr>
+    <td><button class="open" data-open="${d.id}">${ICON[d.kind]}${esc(d.name)}</button></td>
+    <td><span class="kind ${d.kind}">${KIND[d.kind].label}</span></td>
+    <td class="when">${when(d.modified)}</td>
+    <td><div class="acts"><button class="lnk" data-rename="${d.id}">Rename</button><button class="lnk" data-save="${d.id}">Save file</button><button class="lnk${confirmDel === d.id ? ' danger' : ''}" data-del="${d.id}">${confirmDel === d.id ? 'Confirm delete' : 'Delete'}</button></div></td></tr>`).join('')}</tbody></table>`;
+}
+$('#recent').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.open) return openDoc(b.dataset.open);
+  if (b.dataset.save) return saveFile(docById(b.dataset.save));
+  if (b.dataset.rename) { const nm = b.closest('tr').querySelector('.open'); const id = b.dataset.rename; const d = docById(id);
+    const inp = document.createElement('input'); inp.value = d.name; inp.className = 'lnk'; inp.setAttribute('aria-label', 'Document name'); nm.replaceWith(inp); inp.focus(); inp.select();
+    const done = ok => { if (ok && inp.value.trim()) { d.name = inp.value.trim().slice(0, 80); saveReg(); renderTabs(); } renderHome(); };
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); }); inp.addEventListener('blur', () => done(true), { once: true }); return; }
+  if (b.dataset.del) {
+    const id = b.dataset.del;
+    if (confirmDel !== id) { confirmDel = id; renderHome(); setTimeout(() => { if (confirmDel === id) { confirmDel = null; renderHome(); } }, 4000); return; }
+    const d = docById(id); confirmDel = null; closeDoc(id); removeDocData(d); docs = docs.filter(x => x.id !== id); saveReg(); renderHome(); toast(`Deleted ${d.name}.`);
+  }
+});
+document.querySelectorAll('[data-new]').forEach(b => b.onclick = () => newDoc(b.dataset.new));
+$('#sOpen').onclick = () => $('#fOpen').click();
+$('#sExamples').onclick = () => openExamples();
+
+/* ---------- commands ---------- */
+function newDoc(kind) { const d = createDoc(kind); return openDoc(d.id); }
+function activeDoc() { return docById(tabState.active); }
+function syncCommands() {
+  const d = activeDoc();
+  $('#cSave').disabled = !d;
+  $('#cMakeDrawing').hidden = !d || d.kind !== 'part';
+  $('#cMakePart').hidden = !d || d.kind !== 'drawing';
+}
+$('#cNewPart').onclick = () => newDoc('part');
+$('#cNewDrawing').onclick = () => newDoc('drawing');
+$('#cNewAsm').onclick = () => newDoc('assembly');
+$('#cOpen').onclick = () => $('#fOpen').click();
+$('#cSave').onclick = () => { const d = activeDoc(); if (d) saveFile(d); };
+$('#cMakeDrawing').onclick = makeDrawing;
+$('#cMakePart').onclick = makePart;
+
+function saveFile(d) {
+  const raw = localStorage.getItem(dataKey(d));
+  if (!raw) return toast(`${d.name} is empty, so there is nothing to save yet.`, true);
+  const body = JSON.parse(raw), sim = read(dataKey(d) + '-sim', null);
+  // a part's imported meshes are stored beside it; put them in the file too
+  const meshes = {}; if (d.kind === 'part') try { const pre = dataKey(d) + '-mesh-'; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre)) meshes[k.slice(pre.length)] = localStorage.getItem(k); } } catch (_) {}
+  const file = Object.assign({ app: APP[d.kind], version: 1, units: 'mm', name: d.name }, body, sim ? { sim } : {}, Object.keys(meshes).length ? { meshes } : {});
+  if (d.kind === 'assembly') file.parts = assemblyParts(body); // copies of its parts, so the file opens on another computer
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
+  a.download = d.name.replace(/[\\/:*?"<>|]+/g, '_') + KIND[d.kind].ext; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(`Saved ${a.download}.`);
+}
+// the parts an assembly uses, as they are now: { [part id]: { name, doc, mat } }
+function assemblyParts(body) {
+  const out = {};
+  for (const c of body.comps || []) {
+    if (out[c.part]) continue;
+    const p = docById(c.part); if (!p || p.kind !== 'part') continue;
+    const raw = localStorage.getItem(dataKey(p)); if (!raw) continue;
+    out[c.part] = { name: p.name, doc: JSON.parse(raw), mat: localStorage.getItem(dataKey(p) + '-mat') || undefined };
+  }
+  return out;
+}
+// open an assembly file: use parts that are already here, make documents from the copies of the rest
+function openAssembly(o, base) {
+  const map = {};
+  for (const [id, p] of Object.entries(o.parts || {})) {
+    const here = docById(id);
+    if (here && here.kind === 'part' && localStorage.getItem(dataKey(here))) continue;
+    const nd = createDoc('part', uniqueImportName(p.name || 'Part'), p.doc);
+    if (p.mat) try { localStorage.setItem(dataKey(nd) + '-mat', p.mat); } catch (_) {}
+    map[id] = nd.id;
+  }
+  const comps = o.comps.map(c => Object.assign({}, c, { part: map[c.part] || c.part }));
+  const d = createDoc('assembly', o.name || base, { app: 'planform-asm', comps, mates: o.mates || [], nextId: o.nextId || 1 });
+  return openDoc(d.id);
+}
+const uniqueImportName = n => docs.some(d => d.name === n) ? `${n} (opened)` : n;
+$('#fOpen').addEventListener('change', e => {
+  for (const f of e.target.files) {
+    if (/\.(stl|obj)$/i.test(f.name)) { // meshes open as a new part
+      const d = createDoc('part', f.name.replace(/\.(stl|obj)$/i, ''));
+      Promise.all([f.arrayBuffer(), openDoc(d.id)]).then(([buf, frame]) => setTimeout(() => frame.contentWindow.postMessage({ type: 'planform:import-mesh', name: f.name, buf }, location.origin), 300));
+      continue;
+    }
+    const rd = new FileReader();
+    rd.onload = () => {
+      const text = String(rd.result), base = f.name.replace(/\.(planform-(part|drawing|assembly)\.)?(json|dxf)$/i, '');
+      if (!text.trim().startsWith('{')) { const d = createDoc('drawing', base, null, { name: f.name, text }); return openDoc(d.id); }
+      let o; try { o = JSON.parse(text); } catch (_) { return toast(`${f.name} is not a Planform or DXF file.`, true); }
+      if (Array.isArray(o.objs)) { const d = createDoc('part', o.name || base, null, { name: f.name, text }); return openDoc(d.id); }
+      if (Array.isArray(o.ents)) { const d = createDoc('drawing', o.name || base, null, { name: f.name, text }); return openDoc(d.id); }
+      if (Array.isArray(o.comps)) return openAssembly(o, base);
+      toast(`${f.name} is not a Planform part, drawing or assembly.`, true);
+    };
+    rd.readAsText(f);
+  }
+  e.target.value = '';
+});
+
+// ask the part's own page for its projected views, then open them as a new drawing
+let reqSeq = 0; const waiting = new Map();
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || !e.data.reqId) return;
+  const w = waiting.get(e.data.reqId); if (w) { waiting.delete(e.data.reqId); w(e.data); }
+});
+function ask(frame, msg) {
+  return new Promise((res, rej) => {
+    const reqId = 'r' + (++reqSeq); waiting.set(reqId, res);
+    frame.contentWindow.postMessage(Object.assign({ reqId }, msg), location.origin);
+    setTimeout(() => { if (waiting.delete(reqId)) rej(new Error('timeout')); }, 15000);
+  });
+}
+async function makeDrawing() {
+  const d = activeDoc(); if (!d || d.kind !== 'part') return;
+  const f = frames.get(d.id); await f.loaded;
+  let r; try { r = await ask(f, { type: 'planform:views' }); } catch (_) { return toast('The part did not answer. Wait for it to finish loading, then try again.', true); }
+  if (!r.doc) return toast('This part has no visible solids to draw yet.', true);
+  const doc = r.doc; doc.curLayer = 2; doc.nextId = Math.max(0, ...doc.ents.map(x => x.id)) + 1;
+  const nd = createDoc('drawing', `${d.name} drawing`, doc);
+  await openDoc(nd.id); toast('Drawing made from the part: front, top and right views. Add dimensions with DIM.');
+}
+function makePart() {
+  const d = activeDoc(); if (!d || d.kind !== 'drawing') return;
+  const raw = localStorage.getItem(dataKey(d));
+  if (!raw) return toast('This drawing is empty. Draw a closed outline first.', true);
+  const nd = createDoc('part', `${d.name} part`, null, { name: d.name, text: raw, from: 'drawing' });
+  openDoc(nd.id);
+}
+
+/* ---------- examples ---------- */
+async function openExamples() {
+  const part = createDoc('part', 'Bracket plate (example)', null, { example: true });
+  const drawing = createDoc('drawing', 'Bracket plate drawing (example)', null, { example: true });
+  await openDoc(drawing.id); await openDoc(part.id);
+}
+
+let toastT = 0;
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4200); }
+
+/* ---------- boot: reopen the tabs that were open last time ---------- */
+tabState.open = tabState.open.filter(id => docById(id));
+renderTabs(); renderHome();
+const startAt = docById(tabState.active) ? tabState.active : 'home';
+for (const id of tabState.open) frameFor(docById(id));
+activate(startAt);
+function deleteDoc(id) { const d = docById(id); if (!d) return; closeDoc(id); removeDocData(d); docs = docs.filter(x => x.id !== id); saveReg(); renderHome(); }
+window.planform = { newDoc, openDoc, closeDoc, deleteDoc, createDoc, makeDrawing, makePart, get docs() { return docs; } }; // used by the desktop app's menu and self-test, and planform-asm.check.js
+})();
+</script>
+</body>
+</html>
