@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Planform Params</title>
+<style>
+/* A parameter table: named values with units and formulas that parts and drawings bind their sizes to. */
+:root{
+  --chrome:#dfe5eb; --panel:#f3f6f8; --paper:#fbfcfd; --ink:#16202b; --muted:#5b6978; --rule:#cdd5dd;
+  --accent:#1c5bc9; --accent-ink:#ffffff; --accent-soft:#1c5bc91a; --params:#7a5bc9; --err:#b3261e;
+  --f-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,"Courier New",monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --chrome:#0b1015; --panel:#131a21; --paper:#0e1318; --ink:#d6dfe7; --muted:#8696a6; --rule:#233140;
+  --accent:#5c9cff; --accent-ink:#04101f; --accent-soft:#5c9cff22; --params:#ad93f0; --err:#ff8a80; color-scheme:dark}}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.4 var(--f-ui);overflow:auto}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wrap{max-width:1100px;margin:0 auto;padding:18px 20px 40px;display:flex;flex-direction:column;gap:14px}
+.head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end}
+.head h1{margin:0;font-size:18px;font-weight:600;display:flex;align-items:center;gap:8px}
+.head h1 svg{width:20px;height:20px;stroke:var(--params);fill:none;stroke-width:1.5}
+.head label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.head input{font-family:var(--f-mono);font-size:14px;padding:4px 8px;border:1px solid var(--rule);border-radius:4px;background:var(--panel);width:180px}
+.btn{border:1px solid var(--rule);background:var(--panel);border-radius:4px;padding:5px 12px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.grow{flex:1}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--panel);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:7px 8px;border-bottom:1px solid var(--rule);white-space:nowrap}
+td{padding:3px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+td input,td select{width:100%;border:1px solid transparent;background:transparent;border-radius:3px;padding:4px 6px}
+td input:hover,td select:hover{border-color:var(--rule)}
+td input:focus,td select:focus{border-color:var(--accent);background:var(--paper);outline:none}
+td.nm input{font-family:var(--f-mono);font-weight:500}
+td.ex input{font-family:var(--f-mono)}
+td.un{width:84px}
+td.val{font-family:var(--f-mono);white-space:nowrap;font-variant-numeric:tabular-nums;width:150px}
+td.val.err{color:var(--err);white-space:normal;font-family:var(--f-ui);font-size:12.5px}
+td.ref{width:1%;white-space:nowrap}
+.ref button{border:1px solid var(--rule);background:var(--paper);border-radius:3px;font-family:var(--f-mono);font-size:11.5px;padding:1px 6px;color:var(--muted)}
+.ref button:hover{color:var(--ink);border-color:var(--accent)}
+td.del button{border:none;background:none;color:var(--muted);font-size:16px;padding:0 6px}
+td.del button:hover{color:var(--err)}
+.empty{padding:18px;color:var(--muted)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;font-size:12.5px;color:var(--muted)}
+.notes div{border-left:2px solid var(--rule);padding:2px 0 2px 10px}
+.notes b{color:var(--ink);font-weight:500;display:block}
+.notes code{font-family:var(--f-mono);color:var(--ink)}
+.msg{font-size:12.5px;color:var(--muted);min-height:1.3em}
+.msg.err{color:var(--err)}
+@media (max-width:760px){ td.ref,th.ref,td.nt,th.nt{display:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1><svg viewBox="0 0 20 20"><rect x="2.5" y="3" width="15" height="14" rx="1"/><path d="M2.5 7.5h15M2.5 12h15M8 3v14"/></svg>Parameters</h1>
+    <label>Table name in formulas<input id="alias" spellcheck="false" autocomplete="off" aria-describedby="aliasHelp"></label>
+    <span class="grow"></span>
+    <button class="btn" id="bCsv" title="Save the table as a CSV file">CSV</button>
+    <button class="btn primary" id="bAdd">Add value</button>
+  </div>
+  <p class="msg" id="aliasHelp">Parts and drawings use these values as <code>=Params.Name</code> in any number field.</p>
+  <table aria-label="Parameters">
+    <thead><tr><th>Name</th><th>Formula</th><th>Unit</th><th>Value</th><th class="nt">Note</th><th class="ref">Use as</th><th><span hidden>Delete</span></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="msg" id="msg" role="status"></p>
+  <div class="notes">
+    <div><b>Formulas</b>Numbers with units and other names: <code>Width*2 + 10 mm</code>, <code>Span / Bays</code>, <code>sqrt(A^2 + B^2)</code>. Units: mm, cm, m, in, ft, deg, rad, kg, g.</div>
+    <div><b>Other tables</b>Write the table's name first: <code>Frame.Span - 2*Plate.Thickness</code>. Every table in this workspace is visible.</div>
+    <div><b>Using a value</b>In a part's Properties or a drawing's dimension, type <code>=Params.Width</code> (or a formula with it). The field follows when the value changes.</div>
+    <div><b>Functions</b>sin, cos, tan (in degrees), asin, acos, atan, atan2, sqrt, abs, min, max, round, floor, ceil, hypot, pow, and pi.</div>
+  </div>
+</div>
+<script src="planform-params.js"></script>
+<script>
+(() => {
+'use strict';
+const PP = window.PlanformParams, $ = s => document.querySelector(s);
+const DOC = new URLSearchParams(location.search).get('doc');
+const KEY = PP.KEY + (DOC || 'local');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const UNIT_LABEL = { '': 'number', mm: 'mm', cm: 'cm', m: 'm', in: 'in', deg: 'deg', kg: 'kg' };
+const docName = () => { try { const d = (JSON.parse(localStorage.getItem('planform-docs')) || []).find(x => x.id === DOC); return d ? d.name : 'Params'; } catch (_) { return 'Params'; } };
+let table = null;
+try { table = JSON.parse(localStorage.getItem(KEY)); } catch (_) {}
+// a file handed over by the workspace when it opened this document
+if (DOC) try { const p = JSON.parse(localStorage.getItem('planform-import-' + DOC)); localStorage.removeItem('planform-import-' + DOC); if (p && p.text) { const o = JSON.parse(p.text); if (Array.isArray(o.cells)) table = { app: 'planform-params', alias: o.alias, cells: o.cells }; } } catch (_) {}
+if (!table || !Array.isArray(table.cells)) table = { app: 'planform-params', alias: PP.aliasOf(docName()), cells: [
+  { name: 'Width', expr: '600', unit: 'mm', note: 'outside width' },
+  { name: 'Length', expr: 'Width*2 + 10 mm', unit: 'mm', note: '' },
+  { name: 'Thickness', expr: '3', unit: 'mm', note: 'plate' },
+] };
+if (!table.alias) table.alias = PP.aliasOf(docName());
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(table)); } catch (_) { msg('This computer’s storage is full or blocked, so changes may not be kept.', true); } };
+save();
+// every table in the workspace, with this one as edited here
+function others() { return PP.storedTables().filter(t => t.id !== DOC); }
+function book() { return new PP.Workbook([...others(), { alias: table.alias, cells: table.cells }]); }
+function msg(t, err) { const m = $('#msg'); m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : ''); }
+
+function render(focus) {
+  $('#alias').value = table.alias;
+  const res = new Map(book().results(table.alias).map(r => [r.name, r]));
+  $('#rows').innerHTML = table.cells.length ? table.cells.map((c, i) => {
+    const r = res.get(c.name) || {};
+    return `<tr data-i="${i}">
+      <td class="nm"><input data-f="name" value="${esc(c.name)}" aria-label="Name" spellcheck="false" autocomplete="off"></td>
+      <td class="ex"><input data-f="expr" value="${esc(c.expr)}" aria-label="Formula for ${esc(c.name)}" spellcheck="false" autocomplete="off"></td>
+      <td class="un"><select data-f="unit" aria-label="Unit of ${esc(c.name)}">${PP.CELL_UNITS.map(u => `<option value="${u}"${(c.unit || '') === u ? ' selected' : ''}>${UNIT_LABEL[u]}</option>`).join('')}</select></td>
+      <td class="val${r.error ? ' err' : ''}">${r.error ? esc(r.error) : esc(r.text)}</td>
+      <td class="nt"><input data-f="note" value="${esc(c.note || '')}" aria-label="Note for ${esc(c.name)}"></td>
+      <td class="ref"><button data-copy="=${esc(table.alias)}.${esc(c.name)}" title="Copy, then paste it into a number field">=${esc(table.alias)}.${esc(c.name)}</button></td>
+      <td class="del"><button data-del="${i}" title="Delete ${esc(c.name)}" aria-label="Delete ${esc(c.name)}">×</button></td></tr>`;
+  }).join('') : '<tr><td colspan="7" class="empty">No values yet. Add one, give it a name, and use it in a part as =' + esc(table.alias) + '.Name.</td></tr>';
+  if (focus != null) { const el = document.querySelector(`tr[data-i="${focus}"] [data-f="name"]`); if (el) { el.focus(); el.select(); } }
+}
+$('#bAdd').onclick = () => {
+  let k = table.cells.length + 1; while (table.cells.some(c => c.name === 'Value' + k)) k++;
+  table.cells.push({ name: 'Value' + k, expr: '0', unit: 'mm', note: '' }); save(); render(table.cells.length - 1);
+};
+$('#rows').addEventListener('change', e => {
+  const t = e.target, tr = t.closest('tr[data-i]'); if (!tr) return;
+  const c = table.cells[+tr.dataset.i], f = t.dataset.f, v = t.value.trim();
+  if (f === 'name') {
+    if (v === c.name) return;
+    const bad = PP.checkName(v) || (table.cells.some(x => x !== c && x.name === v) ? `There is already a value called ${v}.` : '');
+    if (bad) { msg(bad, true); return render(); }
+    // rename it in this table and in every other table and field that uses it
+    const all = [...others(), { alias: table.alias, cells: table.cells, own: true }];
+    const changed = PP.renameRefs(all, table.alias, c.name, v);
+    for (const t2 of all) if (!t2.own && changed.some(k => k.startsWith(t2.alias + '.'))) { try { const o = JSON.parse(localStorage.getItem(PP.KEY + t2.id)); o.cells = t2.cells; localStorage.setItem(PP.KEY + t2.id, JSON.stringify(o)); } catch (_) {} }
+    msg(`Renamed ${c.name} to ${v}.${changed.length ? ` Formulas updated: ${changed.join(', ')}.` : ''} Fields in parts and drawings that use =${table.alias}.${c.name} need the new name.`);
+    c.name = v;
+  } else if (f === 'expr') {
+    try { PP.parse(v); } catch (err) { msg(`${c.name}: ${err.message}.`, true); }
+    c.expr = v || '0';
+  } else c[f] = f === 'note' ? t.value : v;
+  save(); render();
+});
+$('#rows').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.del != null) { const c = table.cells[+b.dataset.del]; table.cells.splice(+b.dataset.del, 1); save(); render(); msg(`Deleted ${c.name}. Formulas that used it now show an error.`); }
+  if (b.dataset.copy) { const s = b.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => msg(`Copied ${s}. Paste it into a number field in a part or drawing.`), () => msg(`Type ${s} into a number field in a part or drawing.`)); }
+});
+$('#rows').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
+$('#alias').addEventListener('change', e => {
+  const v = e.target.value.trim();
+  if (v === table.alias) return;
+  const bad = PP.checkName(v) || (others().some(t => t.alias === v) ? `Another table is already called ${v}.` : '');
+  if (bad) { msg(bad, true); return render(); }
+  const old = table.alias; table.alias = v; save(); render();
+  msg(`This table is now ${v} in formulas. Fields that use =${old}.… need the new name.`);
+});
+$('#alias').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('#bCsv').onclick = () => {
+  const r = new Map(book().results(table.alias).map(x => [x.name, x])), q = s => /[",\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : s;
+  const csv = ['Name,Formula,Unit,Value,Note', ...table.cells.map(c => { const x = r.get(c.name) || {}; return [c.name, c.expr, c.unit || '', x.error ? 'ERROR: ' + x.error : x.shown, c.note || ''].map(v => q(String(v))).join(','); })].join('\r\n') + '\r\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = table.alias + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+};
+// other tables changing (in other tabs of the workspace) can change values here
+PP.watch(() => { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && Array.isArray(o.cells)) table = o; } catch (_) {} render(); });
+window.planformParams = { get table() { return table; }, render, book }; // for checks
+render();
+})();
+</script>
+</body>
+</html>

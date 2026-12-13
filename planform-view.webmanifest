@@ -1,0 +1,20 @@
+{
+  "name": "Planform Viewer",
+  "short_name": "Planform",
+  "description": "View Planform parts, assemblies and drawings: orbit, measure and section, offline.",
+  "id": "planform-view.html",
+  "start_url": "planform-view.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e1318",
+  "theme_color": "#1c5bc9",
+  "icons": [
+    { "src": "planform-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "planform-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "file_handlers": [
+    { "action": "planform-view.html", "accept": { "application/zip": [".zip"], "application/json": [".json"] } }
+  ]
+}

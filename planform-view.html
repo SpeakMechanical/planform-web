@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c5bc9">
+<link rel="manifest" href="planform-view.webmanifest">
+<link rel="icon" href="planform-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Planform Viewer</title>
+<style>
+/* A read-only viewer for sharing Planform models: open a Pack and Go zip or a single document; view, measure, section. */
+:root{--chrome:#dfe5eb;--panel:#f3f6f8;--paper:#fbfcfd;--ink:#16202b;--muted:#5b6978;--rule:#cdd5dd;--accent:#1c5bc9;--accent-ink:#fff;--err:#b3261e;--measure:#d64545;
+  --f-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--chrome:#0b1015;--panel:#131a21;--paper:#0e1318;--ink:#d6dfe7;--muted:#8696a6;--rule:#233140;--accent:#5c9cff;--accent-ink:#04101f;--err:#ff8a80;--measure:#ff7b7b;color-scheme:dark}}
+*{box-sizing:border-box} [hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--chrome);color:var(--ink);font:14px/1.4 var(--f-ui)}
+header{display:flex;align-items:center;gap:6px;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.logo{font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin-right:10px}
+.logo small{font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted);margin-left:6px}
+button,select,label.btn{font:inherit;font-size:13px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:4px;padding:4px 10px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+.sep{width:1px;align-self:stretch;background:var(--rule);margin:0 4px}
+.grow{flex:1}
+main{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:0}
+aside{border-right:1px solid var(--rule);background:var(--panel);overflow:auto;padding:10px;font-size:13px}
+aside h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:4px 0 6px;font-weight:600}
+.doc{display:block;width:100%;text-align:left;margin-bottom:4px;border-color:transparent;background:none}
+.doc[aria-current="true"]{border-color:var(--accent);background:var(--paper)}
+.doc small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;margin:10px 0 0;font-size:12.5px}
+dt{color:var(--muted)} dd{margin:0;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+#stage{position:relative;min-height:0;background:var(--paper)}
+#stage canvas,#stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);padding:20px}
+#empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+#readout{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:6px 10px;font:12.5px var(--f-mono);max-width:calc(100% - 24px)}
+#section{display:inline-flex;align-items:center;gap:6px}
+#secPos{width:140px}
+.drop{outline:3px dashed var(--accent);outline-offset:-8px}
+#hosts{position:fixed;left:-10000px;top:0;width:480px;height:360px}
+#hosts iframe{width:480px;height:360px;border:0}
+#bDocs{display:none}
+#emptyOpen{margin-top:14px;font-size:15px;padding:10px 18px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#stage canvas{touch-action:none}
+/* phones and small tablets: one row of commands that scrolls sideways, big targets, documents in a drawer */
+@media (max-width:720px){
+  header{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top));gap:5px}
+  header::-webkit-scrollbar{display:none}
+  header>*{flex:0 0 auto}
+  .logo small{display:none} .logo{margin-right:4px}
+  button,select,label.btn{min-height:40px;padding:6px 12px;font-size:14px}
+  #bDocs{display:inline-block}
+  #secPos{width:110px}
+  main{grid-template-columns:1fr;position:relative}
+  aside{position:absolute;z-index:5;left:0;top:0;bottom:0;width:min(82vw,300px);transform:translateX(-102%);transition:transform .18s ease;box-shadow:0 0 24px rgba(0,0,0,.25)}
+  body.docs-open aside{transform:none}
+  .doc{min-height:44px}
+  #readout{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:none;font-size:13px}
+}
+</style>
+</head>
+<body>
+<header aria-label="Viewer commands">
+  <span class="logo">Planform<small>Viewer · read only</small></span>
+  <button id="bDocs" aria-controls="docsPanel" aria-expanded="false">Docs</button>
+  <label class="btn" for="file">Open…</label><input type="file" id="file" accept=".zip,.json,application/json,application/zip,application/x-zip-compressed,application/octet-stream" hidden>
+  <span class="sep"></span>
+  <button data-view="fit">Fit</button><button data-view="iso">Iso</button><button data-view="front">Front</button><button data-view="top">Top</button><button data-view="right">Right</button>
+  <button id="edges" aria-pressed="true">Edges</button>
+  <span class="sep"></span>
+  <button id="measure" aria-pressed="false" title="Click two points to measure the distance between them">Measure</button>
+  <span id="section"><select id="secAxis" aria-label="Section plane"><option value="">No section</option><option value="0">Section X</option><option value="1">Section Y</option><option value="2">Section Z</option></select>
+    <input type="range" id="secPos" min="0" max="1000" value="500" aria-label="Section position" disabled><button id="secFlip" disabled title="Keep the other side">Flip</button></span>
+  <select id="look" aria-label="Lighting" title="Lighting: Studio, Outdoor and Neutral show metals, plastics and glass as they look"><option value="studio">Studio</option><option value="outdoor">Outdoor</option><option value="neutral">Neutral</option><option value="basic">Basic</option></select>
+  <span class="grow"></span>
+</header>
+<main>
+  <aside aria-label="Documents" id="docsPanel"><h2>Documents</h2><div id="docs"><p style="color:var(--muted)">Open a Pack and Go .zip, or a Planform part, assembly or drawing file.</p></div><dl id="info"></dl></aside>
+  <section id="stage" aria-label="Model">
+    <div id="empty"><div><b>Planform Viewer</b>Open a Pack and Go .zip or a single Planform document (part, assembly or drawing), or drop it here.<br>Nothing can be edited here, and nothing leaves this device.<br><label class="btn" id="emptyOpen" for="file">Open a file</label></div></div>
+    <div id="readout" hidden></div>
+  </section>
+</main>
+<div id="hosts" aria-hidden="true"></div>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script src="planform-pack.js"></script>
+<script src="planform-render.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s), K = window.PlanformPack, PR = window.PlanformRender;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = v => (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let docs = [], current = null; // [{ meta: {id, kind, name}, data, extras }]
+
+/* ---------- reading what was opened ---------- */
+// a single document file, as the workspace's Save writes it, becomes the same shape as a package
+function fromFile(o, name) {
+  const base = (o.name || name.replace(/\.(planform-(part|drawing|assembly)\.)?json$/i, ''));
+  if (Array.isArray(o.objs)) {
+    const extras = {}; for (const [k, v] of Object.entries(o.meshes || {})) extras['mesh-' + k] = v; for (const [k, v] of Object.entries(o.breps || {})) extras['brep-' + k] = v;
+    return [{ meta: { id: 'f1', kind: 'part', name: base }, data: { objs: o.objs, nextId: o.nextId, vars: o.vars || [] }, extras }];
+  }
+  if (Array.isArray(o.ents)) return [{ meta: { id: 'f1', kind: 'drawing', name: base }, data: o, extras: {} }];
+  if (Array.isArray(o.comps)) {
+    const parts = Object.entries(o.parts || {}).map(([id, p]) => ({ meta: { id, kind: 'part', name: p.name || 'Part' }, data: p.doc, extras: p.mat ? { mat: p.mat } : {} }));
+    return [{ meta: { id: 'f1', kind: 'assembly', name: base }, data: o, extras: {} }, ...parts];
+  }
+  throw new Error(`${name} is not a Planform part, assembly or drawing.`);
+}
+async function openFile(f) {
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    if (buf[0] === 0x50 && buf[1] === 0x4b) { const r = await K.readPack(buf); docs = r.docs; show(r.docs.find(d => d.meta.id === r.manifest.root) || r.docs[0]); }
+    else { const o = JSON.parse(new TextDecoder().decode(buf)); docs = fromFile(o, f.name); show(docs[0]); }
+    document.title = `${current.meta.name} – Planform Viewer`;
+  } catch (err) { readout(err.message || String(err), true); }
+}
+$('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); });
+const stageEl = $('#stage');
+stageEl.addEventListener('dragover', e => { e.preventDefault(); stageEl.classList.add('drop'); });
+stageEl.addEventListener('dragleave', () => stageEl.classList.remove('drop'));
+stageEl.addEventListener('drop', e => { e.preventDefault(); stageEl.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+function renderList() {
+  $('#docs').innerHTML = docs.map((d, i) => `<button class="doc" data-i="${i}" aria-current="${d === current}"><small>${d.meta.kind}</small>${esc(d.meta.name)}</button>`).join('');
+}
+$('#docs').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { show(docs[+b.dataset.i]); docsOpen(false); } });
+const docsOpen = on => { document.body.classList.toggle('docs-open', on); $('#bDocs').setAttribute('aria-expanded', String(on)); };
+$('#bDocs').onclick = () => docsOpen(!document.body.classList.contains('docs-open'));
+stageEl.addEventListener('pointerdown', () => docsOpen(false));
+function readout(text, err) { const r = $('#readout'); r.hidden = !text; r.textContent = text || ''; r.style.color = err ? css('--err') : ''; }
+
+/* ---------- part triangles: built by Planform 3D itself, out of sight ---------- */
+// The part is put in this browser's storage under a temporary id, planform-3d.html?embed=1 builds it (as the
+// assembly page does) and hands over its triangles, then the temporary copy is removed again.
+const tess = new Map();
+function tessellate(d) {
+  if (tess.has(d.meta.id)) return tess.get(d.meta.id);
+  const p = new Promise((res, rej) => {
+    const tmp = 'view' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key = K.PREFIX.part + tmp, f = document.createElement('iframe'), reqId = 'v' + tmp;
+    const cleanup = () => { try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && (k === key || k.startsWith(key + '-'))) localStorage.removeItem(k); } } catch (_) {} f.remove(); };
+    try { localStorage.setItem(key, JSON.stringify(d.data)); for (const [s, v] of Object.entries(d.extras || {})) localStorage.setItem(key + '-' + s, v); }
+    catch (_) { return rej(new Error('This browser’s storage is full, so the part can’t be built for viewing.')); }
+    const done = e => { if (e.origin !== location.origin || !e.data || e.data.type !== 'planform:mesh' || e.data.reqId !== reqId) return; window.removeEventListener('message', done); clearTimeout(t); cleanup(); res(e.data.chunks); };
+    const t = setTimeout(() => { window.removeEventListener('message', done); cleanup(); rej(new Error(`${d.meta.name} took too long to build.`)); }, 60000);
+    window.addEventListener('message', done);
+    f.addEventListener('load', () => setTimeout(() => f.contentWindow.postMessage({ type: 'planform:mesh', reqId }, location.origin), 400));
+    f.src = `planform-3d.html?doc=${encodeURIComponent(tmp)}&embed=1`; $('#hosts').appendChild(f);
+  });
+  tess.set(d.meta.id, p); p.catch(() => tess.delete(d.meta.id));
+  return p;
+}
+
+/* ---------- 3D ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.localClippingEnabled = true;
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.domElement.hidden = true; stageEl.prepend(renderer.domElement);
+const scene = new THREE.Scene(), model = new THREE.Group(), cam = new THREE.PerspectiveCamera(40, 1, 0.1, 1e7);
+cam.up.set(0, 0, 1); cam.position.set(220, -260, 200);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.75); scene.add(hemi, model); const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(1, -2, 3); scene.add(sun);
+/* appearances and lighting (planform-render.js): parts keep the appearance chosen in Planform 3D */
+const kit = PR.kit(THREE, renderer);
+let look = 'studio'; try { look = localStorage.getItem('planform-view-look') || 'studio'; } catch (_) {}
+$('#look').value = look;
+function styleMesh(m) { m.material.color.set(m.userData.color); kit.style(m.material, m.geometry, m.userData.look, { basic: look === 'basic' }); const L = PR.LIGHTING.find(x => x.id === look); m.material.envMapIntensity = L && L.env ? L.env : 1; }
+function applyLook() {
+  const L = PR.LIGHTING.find(x => x.id === look) || PR.LIGHTING[0], fancy = L.id !== 'basic';
+  scene.environment = kit.env(L.id); hemi.intensity = fancy ? L.hemi : 0.75; sun.intensity = fancy ? L.sun : 0.6;
+  model.traverse(o => { if (o.isMesh) styleMesh(o); }); requestRender();
+}
+$('#look').onchange = e => { look = e.target.value; try { localStorage.setItem('planform-view-look', look); } catch (_) {} applyLook(); };
+const orbit = new THREE.OrbitControls(cam, renderer.domElement); orbit.enableDamping = false; orbit.touches = { ONE: null, TWO: null }; // touch is handled below
+const clip = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), clips = [];
+let box = new THREE.Box3(), rq = false;
+const requestRender = () => { if (!rq) { rq = true; requestAnimationFrame(() => { rq = false; renderer.setClearColor(css('--paper')); renderer.render(scene, cam); }); } };
+orbit.addEventListener('change', requestRender);
+function resize() { const r = stageEl.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); if (svg) fit2D(); requestRender(); }
+new ResizeObserver(resize).observe(stageEl);
+
+function addChunks(chunks, matrix) {
+  const g = new THREE.Group(); if (matrix) g.applyMatrix4(matrix);
+  for (const c of chunks) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(c.pos, 3));
+    if (c.nor) geo.setAttribute('normal', new THREE.BufferAttribute(c.nor, 3)); else geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: c.color || '#8aa4bf', roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, clippingPlanes: clips }));
+    m.userData.soup = c.pos; m.userData.color = c.color || '#8aa4bf'; m.userData.look = c.appearance || ''; styleMesh(m); g.add(m);
+    if (c.edges && c.edges.length) { const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(c.edges, 3)); const l = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: css('--ink'), clippingPlanes: clips })); l.userData.edge = true; g.add(l); }
+  }
+  model.add(g); return g;
+}
+function clearModel() { for (const g of [...model.children]) { model.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); } clearMeasure(); }
+function volume(P, M) {
+  let v = 0; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < P.length; i += 9) { a.fromArray(P, i).applyMatrix4(M); b.fromArray(P, i + 3).applyMatrix4(M); c.fromArray(P, i + 6).applyMatrix4(M); v += a.dot(b.cross(c)); }
+  return v / 6;
+}
+function info3D(extra) {
+  model.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(model);
+  let tris = 0, vol = 0; model.traverse(o => { if (o.isMesh) { tris += o.userData.soup.length / 9; vol += volume(o.userData.soup, o.matrixWorld); } });
+  const s = box.isEmpty() ? new THREE.Vector3() : box.getSize(new THREE.Vector3());
+  $('#info').innerHTML = `${extra || ''}<dt>Size</dt><dd>${fmt(s.x)} × ${fmt(s.y)} × ${fmt(s.z)} mm</dd><dt>Volume</dt><dd>${fmt(Math.abs(vol) / 1000)} cm³</dd><dt>Triangles</dt><dd>${tris.toLocaleString()}</dd>`;
+  setSection();
+}
+function setView(v) {
+  if (box.isEmpty()) return;
+  const c = box.getCenter(new THREE.Vector3()), r = Math.max(1, box.getSize(new THREE.Vector3()).length() / 2), d = r / Math.sin(cam.fov * Math.PI / 360) * 1.1;
+  const dir = { iso: [1, -1.2, 0.9], front: [0, -1, 0.0001], top: [0, -0.0001, 1], right: [1, 0, 0.0001] }[v] || cam.position.clone().sub(orbit.target).toArray();
+  orbit.target.copy(c); cam.position.copy(c).add(new THREE.Vector3(...dir).normalize().multiplyScalar(d)); cam.near = d / 1000; cam.far = d * 100; cam.updateProjectionMatrix(); orbit.update(); requestRender();
+}
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => svg ? fit2D() : setView(b.dataset.view));
+$('#edges').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); model.traverse(o => { if (o.userData.edge) o.visible = on; }); requestRender(); };
+
+/* section: one clipping plane across the model */
+let secFlip = false;
+function setSection() {
+  const ax = $('#secAxis').value; $('#secPos').disabled = $('#secFlip').disabled = ax === '';
+  clips.length = 0;
+  if (ax !== '' && !box.isEmpty()) {
+    const k = +ax, t = $('#secPos').value / 1000, lo = box.min.getComponent(k), hi = box.max.getComponent(k), at = lo + (hi - lo) * t;
+    const n = new THREE.Vector3(); n.setComponent(k, secFlip ? 1 : -1); clip.set(n, secFlip ? -at : at); clips.push(clip);
+    readout(`Section ${'XYZ'[k]} = ${fmt(at)} mm`);
+  } else if (!measure.on) readout('');
+  model.traverse(o => { if (o.material) o.material.needsUpdate = true; }); requestRender();
+}
+$('#secAxis').onchange = setSection; $('#secPos').oninput = setSection; $('#secFlip').onclick = () => { secFlip = !secFlip; setSection(); };
+
+/* measure: two picked points on the model */
+const measure = { on: false, pts: [], marks: new THREE.Group() }; scene.add(measure.marks);
+const ray = new THREE.Raycaster();
+function clearMeasure() { measure.pts = []; for (const o of [...measure.marks.children]) { measure.marks.remove(o); o.geometry.dispose(); o.material.dispose(); } }
+$('#measure').onclick = e => { measure.on = !measure.on; e.currentTarget.setAttribute('aria-pressed', String(measure.on)); clearMeasure(); readout(measure.on ? `Measure: ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a point on the model. Points snap to corners and edges.` : ''); requestRender(); if (svg) render2D(); };
+let down = null;
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (e.pointerType === 'touch' || !measure.on || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+  pickAt(e.clientX, e.clientY, 10);
+});
+// pick a point on the model, snapped to a corner, an edge midpoint or an edge within tolPx screen pixels
+function pickAt(x, y, tolPx) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera({ x: (x - r.left) / r.width * 2 - 1, y: -(y - r.top) / r.height * 2 + 1 }, cam);
+  const hit = ray.intersectObjects(model.children, true).find(h => h.object.isMesh && clips.every(p => p.distanceToPoint(h.point) >= 0));
+  if (!hit) return null;
+  const M = hit.object.matrixWorld, S = hit.object.userData.soup, i = hit.faceIndex * 9, v = new THREE.Vector3(), T = [];
+  for (let k = 0; k < 3; k++) { v.fromArray(S, i + k * 3).applyMatrix4(M); T.push(v.x, v.y, v.z); }
+  const H = hit.point.toArray(), cands = PR.triangleSnaps(T, H), tol = tolPx * PR.pxSize(hit.distance, cam.fov, r.height);
+  // ends of the part's drawn edges count as corners too
+  const lines = hit.object.parent.children.find(o => o.userData.edge);
+  if (lines) { const E = lines.geometry.attributes.position.array, LM = lines.matrixWorld; for (let k = 0; k < E.length; k += 3) { v.fromArray(E, k).applyMatrix4(LM); if (Math.abs(v.x - H[0]) < tol && Math.abs(v.y - H[1]) < tol && Math.abs(v.z - H[2]) < tol) cands.push({ p: v.toArray(), kind: 'vertex' }); } }
+  const s = PR.snapPick(H, cands, tol);
+  pickPoint(new THREE.Vector3(...s.p), box.getSize(new THREE.Vector3()).length() / 300 || 1, s.kind);
+  return s;
+}
+
+/* touch: one finger orbits, two fingers pinch to zoom and move to pan, a tap measures (planform-render.js maths) */
+const touch = { pts: new Map(), tap: null };
+const touchList = e => [...e.touches].map(t => ({ id: t.identifier, x: t.clientX, y: t.clientY }));
+function touchMoved(prev, cur) {
+  const ids = cur.map(t => t.id); if (prev.length !== cur.length || prev.some((t, i) => t.id !== ids[i])) return;
+  const g = PR.touchGesture(prev, cur), r = renderer.domElement.getBoundingClientRect(), P = cam.position.toArray(), Tg = orbit.target.toArray();
+  if (g.kind === 'orbit') cam.position.fromArray(PR.orbitStep(P, Tg, g.dx, g.dy, r.height));
+  else if (g.kind === 'pinch') {
+    const dist = cam.position.distanceTo(orbit.target), right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const off = PR.panStep(right.toArray(), up.toArray(), g.pan[0], g.pan[1], PR.pxSize(dist, cam.fov, r.height));
+    cam.position.add(new THREE.Vector3(...off)); orbit.target.add(new THREE.Vector3(...off));
+    cam.position.fromArray(PR.dollyStep(cam.position.toArray(), orbit.target.toArray(), g.zoom, cam.near * 2, cam.far / 2));
+  } else return;
+  cam.lookAt(orbit.target); orbit.update(); requestRender();
+}
+const cv = renderer.domElement;
+cv.addEventListener('touchstart', e => { e.preventDefault(); const L = touchList(e); touch.prev = L; touch.tap = L.length === 1 && e.changedTouches.length === 1 && !touch.multi ? { x: L[0].x, y: L[0].y, t: performance.now() } : null; if (L.length > 1) { touch.multi = true; touch.tap = null; } }, { passive: false });
+cv.addEventListener('touchmove', e => { e.preventDefault(); const L = touchList(e); if (touch.prev) touchMoved(touch.prev, L); touch.prev = L; }, { passive: false });
+cv.addEventListener('touchend', e => {
+  const L = touchList(e), c = e.changedTouches[0];
+  if (!L.length) { if (touch.tap && c && PR.isTap(touch.tap, { x: c.clientX, y: c.clientY }, performance.now() - touch.tap.t) && measure.on) pickAt(c.clientX, c.clientY, 24); touch.tap = null; touch.multi = false; }
+  touch.prev = L;
+});
+cv.addEventListener('touchcancel', () => { touch.prev = null; touch.tap = null; touch.multi = false; });
+function pickPoint(p, size, kind) {
+  if (measure.pts.length === 2) clearMeasure();
+  measure.pts.push(p.clone());
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: css('--measure'), depthTest: false })); dot.position.copy(p); dot.renderOrder = 9; measure.marks.add(dot);
+  if (measure.pts.length === 2) {
+    const [a, b] = measure.pts, g = new THREE.BufferGeometry().setFromPoints([a, b]);
+    const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: css('--measure'), depthTest: false })); l.renderOrder = 9; measure.marks.add(l);
+    const d = b.clone().sub(a);
+    readout(`Distance ${fmt(d.length())} mm   ΔX ${fmt(d.x)}  ΔY ${fmt(d.y)}  ΔZ ${fmt(d.z)}`);
+  } else readout(`Point ${fmt(p.x)}, ${fmt(p.y)}, ${fmt(p.z)} mm${kind && kind !== 'face' ? ` (${kind === 'mid' ? 'midpoint' : kind})` : ''}. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a second point.`);
+  requestRender();
+}
+
+/* ---------- 2D drawings, drawn as SVG ---------- */
+let svg = null, view2D = null;
+function render2D() {
+  const d = current.data, L = new Map((d.layers || []).map(l => [l.id, l])), ink = css('--ink');
+  const col = e => { const l = L.get(e.layer); return !l || l.color === 'ink' ? ink : l.color; };
+  const dash = e => { const l = L.get(e.layer); return l && l.lt === 'hidden' ? '4 3' : l && l.lt === 'center' ? '10 3 2 3' : ''; };
+  const vis = e => { const l = L.get(e.layer); return !l || l.vis !== false; };
+  const out = [];
+  for (const e of d.ents || []) {
+    if (!vis(e)) continue;
+    const st = `stroke="${col(e)}" fill="none" vector-effect="non-scaling-stroke"${dash(e) ? ` stroke-dasharray="${dash(e)}"` : ''}`;
+    if (e.t === 'line') out.push(`<line x1="${e.a.x}" y1="${-e.a.y}" x2="${e.b.x}" y2="${-e.b.y}" ${st}/>`);
+    else if (e.t === 'circle') out.push(`<circle cx="${e.c.x}" cy="${-e.c.y}" r="${e.r}" ${st}/>`);
+    else if (e.t === 'arc') { let sw = ((e.a1 - e.a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI; const p = a => [e.c.x + e.r * Math.cos(a), -(e.c.y + e.r * Math.sin(a))], [x0, y0] = p(e.a0), [x1, y1] = p(e.a0 + sw); out.push(`<path d="M${x0} ${y0}A${e.r} ${e.r} 0 ${sw > Math.PI ? 1 : 0} 0 ${x1} ${y1}" ${st}/>`); }
+    else if (e.t === 'poly') out.push(`<${e.closed ? 'polygon' : 'polyline'} points="${e.pts.map(p => `${p.x},${-p.y}`).join(' ')}" ${st}/>`);
+    else if (e.t === 'hatch') out.push(`<path d="${e.loops.map(Lp => 'M' + Lp.map(p => `${p.x} ${-p.y}`).join('L') + 'Z').join('')}" fill="${col(e)}" fill-opacity=".18" fill-rule="evenodd" stroke="none"/>`);
+    else if (e.t === 'text') out.push(`<text x="${e.p.x}" y="${-e.p.y}" font-size="${e.h}" fill="${col(e)}" font-family="sans-serif" transform="rotate(${-(e.rot || 0) * 180 / Math.PI} ${e.p.x} ${-e.p.y})">${esc(e.s)}</text>`);
+    else if (e.t === 'dim') {
+      const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, L2 = Math.hypot(dx, dy) || 1, n = [-dy / L2, dx / L2], o = e.d || 0;
+      const A = [e.a.x + n[0] * o, e.a.y + n[1] * o], B = [e.b.x + n[0] * o, e.b.y + n[1] * o];
+      out.push(`<path d="M${e.a.x} ${-e.a.y}L${A[0]} ${-A[1]}M${e.b.x} ${-e.b.y}L${B[0]} ${-B[1]}M${A[0]} ${-A[1]}L${B[0]} ${-B[1]}" ${st}/>`);
+      const h = Math.max(2.5, L2 / 25); out.push(`<text x="${(A[0] + B[0]) / 2}" y="${-(A[1] + B[1]) / 2 - h * 0.3}" font-size="${h}" text-anchor="middle" fill="${col(e)}" font-family="sans-serif" transform="rotate(${-Math.atan2(dy, dx) * 180 / Math.PI} ${(A[0] + B[0]) / 2} ${-(A[1] + B[1]) / 2})">${fmt(L2)}</text>`);
+    }
+  }
+  if (measure.on) for (const [i, p] of measure.pts.entries()) { out.push(`<circle cx="${p[0]}" cy="${-p[1]}" r="${view2D.w / 200}" fill="${css('--measure')}"/>`); if (i) out.push(`<line x1="${measure.pts[0][0]}" y1="${-measure.pts[0][1]}" x2="${p[0]}" y2="${-p[1]}" stroke="${css('--measure')}" vector-effect="non-scaling-stroke"/>`); }
+  svg.innerHTML = out.join('');
+  svg.setAttribute('viewBox', `${view2D.x} ${view2D.y} ${view2D.w} ${view2D.h}`);
+}
+function ends2D() { const P = []; for (const e of current.data.ents || []) { if (e.a) P.push([e.a.x, e.a.y]); if (e.b) P.push([e.b.x, e.b.y]); if (e.c) P.push([e.c.x, e.c.y]); if (e.pts) e.pts.forEach(p => P.push([p.x, p.y])); if (e.loops) e.loops.flat().forEach(p => P.push([p.x, p.y])); } return P; }
+function fit2D() {
+  const P = ends2D(), r = stageEl.getBoundingClientRect(); if (!P.length) { view2D = { x: -50, y: -50, w: 100, h: 100 }; return render2D(); }
+  const xs = P.map(p => p[0]), ys = P.map(p => -p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const w = Math.max(1, x1 - x0) * 1.1, h = Math.max(1, y1 - y0) * 1.1, k = Math.max(w / r.width, h / r.height);
+  view2D = { x: (x0 + x1) / 2 - k * r.width / 2, y: (y0 + y1) / 2 - k * r.height / 2, w: k * r.width, h: k * r.height }; render2D();
+}
+function to2D(e) { const r = svg.getBoundingClientRect(); return [view2D.x + (e.clientX - r.left) / r.width * view2D.w, -(view2D.y + (e.clientY - r.top) / r.height * view2D.h)]; }
+function make2D() {
+  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('preserveAspectRatio', 'xMidYMid meet'); stageEl.prepend(svg);
+  let drag = null;
+  svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = to2D(e), k = Math.exp(e.deltaY * 0.0015); view2D = { x: x + (view2D.x - x) * k, y: -y + (view2D.y + y) * k, w: view2D.w * k, h: view2D.h * k }; render2D(); }, { passive: false });
+  svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: Object.assign({}, view2D), moved: false }; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', e => { if (!drag) return; const r = svg.getBoundingClientRect(), dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 3) drag.moved = true; if (drag.moved) { view2D.x = drag.v.x - dx / r.width * view2D.w; view2D.y = drag.v.y - dy / r.height * view2D.h; render2D(); } });
+  svg.addEventListener('pointerup', e => {
+    const moved = drag && drag.moved; drag = null; if (moved || !measure.on) return;
+    let p = to2D(e); const snap = view2D.w / 60; let best = null, bd = snap; for (const q of ends2D()) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = q; } } if (best) p = best; // snap to an end or centre
+    if (measure.pts.length === 2) measure.pts = [];
+    measure.pts.push(p); render2D();
+    if (measure.pts.length === 2) { const [a, b] = measure.pts; readout(`Distance ${fmt(Math.hypot(b[0] - a[0], b[1] - a[1]))} mm   ΔX ${fmt(b[0] - a[0])}  ΔY ${fmt(b[1] - a[1])}`); }
+    else readout(`Point ${fmt(p[0])}, ${fmt(p[1])} mm. Click a second point.`);
+  });
+}
+
+/* ---------- show a document ---------- */
+async function show(d) {
+  current = d; renderList(); clearModel(); $('#empty').hidden = true; measure.pts = [];
+  readout(''); $('#info').innerHTML = '';
+  const is2D = d.meta.kind === 'drawing';
+  renderer.domElement.hidden = is2D; $('#section').hidden = is2D;
+  if (svg) { svg.remove(); svg = null; }
+  if (is2D) { make2D(); fit2D(); $('#info').innerHTML = `<dt>Entities</dt><dd>${(d.data.ents || []).length}</dd>`; return; }
+  readout(`Building ${d.meta.name}…`);
+  try {
+    if (d.meta.kind === 'part') addChunks(await tessellate(d));
+    else {
+      const comps = (d.data.comps || []).filter(c => !c.hidden); let missing = 0;
+      for (const c of comps) {
+        const p = docs.find(x => x.meta.id === c.part && x.meta.kind === 'part'); if (!p) { missing++; continue; }
+        const M = new THREE.Matrix4().compose(new THREE.Vector3(...c.pose.p), new THREE.Quaternion(...c.pose.q), new THREE.Vector3(1, 1, 1));
+        addChunks(await tessellate(p), M);
+        if (current !== d) return;
+      }
+      if (missing) readout(`${missing} component${missing > 1 ? 's' : ''} use parts that are not in this file.`, true);
+    }
+    if (current !== d) return;
+    info3D(d.meta.kind === 'assembly' ? `<dt>Components</dt><dd>${(d.data.comps || []).length}</dd>` : '');
+    setView('iso'); if ($('#readout').textContent.startsWith('Building')) readout('');
+  } catch (err) { readout(err.message || String(err), true); }
+}
+window.planformViewer = { openFile, get docs() { return docs; }, get current() { return current; }, pickPoint, pickAt, touchMoved, get measure() { return measure; }, cam, orbit }; // for tests
+applyLook();
+resize();
+// installed as an app: files opened with it from the phone or the desktop arrive here
+if ('launchQueue' in window) window.launchQueue.setConsumer(async p => { if (p.files && p.files.length) openFile(await p.files[0].getFile()); });
+// offline use: the service worker keeps the viewer and Planform 3D once they have been opened over http(s)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', () => navigator.serviceWorker.register('planform-view-sw.js').catch(() => {}));
+})();
+</script>
+</body>
+</html>

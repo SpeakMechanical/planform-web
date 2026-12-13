@@ -1,0 +1,9 @@
+{
+  "id": "planform.gear-feature",
+  "name": "Spur gear feature",
+  "version": "1.0.0",
+  "description": "A sample Part Design feature: a spur gear (straight-sided teeth that approximate the involute) built from teeth, module, thickness and bore.",
+  "author": "SpeakMechanical",
+  "entry": "main.js",
+  "permissions": ["features"]
+}

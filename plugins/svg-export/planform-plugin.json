@@ -1,0 +1,9 @@
+{
+  "id": "planform.svg-export",
+  "name": "SVG exporter",
+  "version": "1.0.0",
+  "description": "Exports a drawing as an SVG file at full size in millimetres, and adds a Design Check rule that finds zero-length lines.",
+  "author": "SpeakMechanical",
+  "entry": "main.js",
+  "permissions": ["export", "check"]
+}
