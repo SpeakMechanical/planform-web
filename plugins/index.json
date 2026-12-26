@@ -1,0 +1,7 @@
+{
+  "plugins": [
+    { "name": "IS 808 steel sections", "description": "ISLB and ISHB beam tables, and a command that draws a section in a drawing.", "path": "plugins/is808-sections/planform-plugin.json" },
+    { "name": "SVG exporter", "description": "Exports drawings as SVG and adds a Design Check rule for zero-length lines.", "path": "plugins/svg-export/planform-plugin.json" },
+    { "name": "Spur gear feature", "description": "A Part Design feature that builds a spur gear from teeth, module, thickness and bore.", "path": "plugins/gear-feature/planform-plugin.json" }
+  ]
+}

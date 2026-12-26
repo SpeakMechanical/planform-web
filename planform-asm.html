@@ -1,0 +1,2260 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Planform Assembly</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: as Planform 3D. Insert, move and mate tools left, 3D viewport centre, components + mates + properties right, status bar bottom. */
+:root{
+  --chrome:#e4e9ee; --panel:#f3f6f8; --paper:#f7f9fb; --ink:#16202b; --muted:#5b6978; --rule:#cdd5dd;
+  --grid-minor:#e3e8ed; --grid-major:#c9d2db; --ax-x:#d64545; --ax-y:#2f9e5b;
+  --accent:#1c5bc9; --accent-ink:#ffffff; --accent-soft:#1c5bc91a; --err:#b3261e; --ok:#17914c; --warn:#a86400; --under:#1c5bc9; --pick:#e07b00; --clash:#d93025;
+  --f-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,"Courier New",monospace;
+  --f-display:"IBM Plex Sans Condensed","IBM Plex Sans","Arial Narrow",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --chrome:#0e1318; --panel:#131a21; --paper:#0b1015; --ink:#d6dfe7; --muted:#8696a6; --rule:#233140;
+  --grid-minor:#16202a; --grid-major:#24323f; --ax-x:#ff6b6b; --ax-y:#4cc38a;
+  --accent:#5c9cff; --accent-ink:#04101f; --accent-soft:#5c9cff22; --err:#ff8a80; --ok:#45c486; --warn:#f0a83a; --under:#5c9cff; --pick:#ffa04d; --clash:#ff6b6b;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --chrome:#0e1318; --panel:#131a21; --paper:#0b1015; --ink:#d6dfe7; --muted:#8696a6; --rule:#233140;
+  --grid-minor:#16202a; --grid-major:#24323f; --ax-x:#ff6b6b; --ax-y:#4cc38a;
+  --accent:#5c9cff; --accent-ink:#04101f; --accent-soft:#5c9cff22; --err:#ff8a80; --ok:#45c486; --warn:#f0a83a; --under:#5c9cff; --pick:#ffa04d; --clash:#ff6b6b;
+  color-scheme:dark}
+
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--chrome);color:var(--ink);font-family:var(--f-ui);overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+#app{height:100%;display:grid;grid-template-columns:56px minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-areas:"top top top" "tools stage side" "status status status"}
+.top{grid-area:top;display:flex;align-items:center;gap:16px;padding:8px 16px;border-bottom:1px solid var(--rule);background:var(--panel)}
+.brand{font-family:var(--f-display);font-weight:600;font-size:15px;letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand small{font-family:var(--f-mono);font-weight:400;font-size:11px;letter-spacing:0;color:var(--muted);text-transform:none}
+.brand svg{width:20px;height:20px;color:var(--accent)}
+.filebar{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--rule);background:var(--paper);border-radius:4px;font-size:13px;line-height:1.3;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.narrow-only{display:none}
+
+.tools{grid-area:tools;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-right:1px solid var(--rule);background:var(--panel);overflow-y:auto}
+.tool{width:40px;height:38px;display:grid;place-items:center;border:1px solid transparent;border-radius:4px;background:none;position:relative}
+.tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.tool:hover{background:var(--accent-soft)}
+.tool[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.tool .k{position:absolute;right:2px;bottom:1px;font-family:var(--f-mono);font-size:8px;opacity:.65}
+.tsep{width:28px;height:1px;background:var(--rule);margin:5px 0;flex:none}
+
+.stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;background:var(--paper)}
+#vp{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.views{position:absolute;right:10px;top:10px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px)}
+.views button{border:1px solid var(--rule);background:var(--panel);border-radius:4px;padding:3px 9px;font-family:var(--f-mono);font-size:11.5px;letter-spacing:.04em}
+.views button:hover{border-color:var(--muted)}
+.toolbar{position:absolute;left:10px;top:10px;background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:7px 11px;font-size:12.5px;line-height:1.5;max-width:min(440px,calc(100% - 20px));display:flex;flex-direction:column;gap:2px}
+.toolbar b{font-family:var(--f-display);font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.toolbar .k{font-size:11.5px;color:var(--muted)}
+.blank{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;padding:24px}
+.blank div{pointer-events:auto;max-width:42ch;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;color:var(--muted);font-size:13.5px;line-height:1.5}
+.blank b{color:var(--ink);font-size:16px}
+.toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:6px 12px;font-size:13px;max-width:calc(100% - 32px);pointer-events:none}
+.toast.err{color:var(--err);border-color:var(--err)}
+
+.side{grid-area:side;border-left:1px solid var(--rule);background:var(--panel);overflow-y:auto;display:flex;flex-direction:column}
+.sect{padding:12px 14px;border-bottom:1px solid var(--rule)}
+.sect h2{margin:0 0 8px;font-family:var(--f-display);font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sect h2 .acts{display:flex;gap:4px}
+.sect h2 button{font-family:var(--f-ui);letter-spacing:0;text-transform:none;font-size:12px;font-weight:500;border:1px solid var(--rule);background:var(--paper);border-radius:4px;padding:2px 8px;color:var(--ink)}
+.sect h2 button:disabled{opacity:.45;cursor:default}
+.list{display:flex;flex-direction:column;gap:1px;max-height:28vh;overflow-y:auto}
+.row{display:grid;grid-template-columns:18px minmax(0,1fr) auto 24px;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;font-size:13px;cursor:pointer;border:none;background:none;text-align:left;width:100%}
+.row:hover{background:var(--accent-soft)}
+.row.sel{background:var(--accent);color:var(--accent-ink)}
+.row .sw{width:12px;height:12px;border-radius:2px;border:1px solid var(--rule)}
+.row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .bd{font-family:var(--f-mono);font-size:10.5px;opacity:.75}
+.row .bd.bad{color:var(--err);opacity:1}
+.row.sel .bd.bad{color:inherit}
+.row .eye{width:22px;height:20px;display:grid;place-items:center;border-radius:3px;border:none;background:none;padding:0;color:inherit}
+.row .eye svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5}
+.row .eye.off{opacity:.4}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:5px 6px;border-radius:4px;font-size:13px;border:1px solid transparent}
+.mrow:hover{background:var(--accent-soft)}
+.mrow.sel{border-color:var(--accent)}
+.mrow.off{opacity:.55}
+.mrow.redundant{box-shadow:inset 3px 0 0 var(--warn)}
+.mrow.conflicting{box-shadow:inset 3px 0 0 var(--err)}
+.mrow .mt{display:flex;flex-direction:column;min-width:0;cursor:pointer}
+.mrow .mt b{font-weight:600;font-size:12.5px}
+.mrow .mt span{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .mc{display:flex;gap:4px;align-items:center}
+.mrow input[type=number]{width:72px;border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:2px 5px;font-family:var(--f-mono);font-size:12px}
+.mrow .mini{border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:1px 6px;font-size:11.5px}
+.mrow .mini[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.mrow .lost{align-self:flex-start;margin-top:3px;color:var(--err);border-color:var(--err)}
+.mrow .x{border:none;background:none;color:var(--muted);font-size:15px;padding:0 3px}
+.mrow .x:hover{color:var(--err)}
+.empty{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.solve{margin:8px 0 0;font-size:13px;line-height:1.45;padding:6px 9px;border-radius:4px;border-left:3px solid var(--muted);background:var(--paper)}
+.solve.ok{border-color:var(--ok)}.solve.under{border-color:var(--under)}.solve.warn{border-color:var(--warn)}.solve.err{border-color:var(--err);color:var(--err)}
+
+.props{display:flex;flex-direction:column;gap:5px}
+.prop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:8px;font-size:13px}
+.prop>span{color:var(--muted)}
+.prop input,.prop select{width:100%;min-width:0;border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:3px 6px;font-family:var(--f-mono);font-size:12.5px;font-variant-numeric:tabular-nums}
+.prop output{font-family:var(--f-mono);font-size:12.5px;font-variant-numeric:tabular-nums}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.trio input{width:100%;min-width:0;border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:3px 6px;font-family:var(--f-mono);font-size:12.5px}
+.trio input:disabled{opacity:.6}
+.sbtns{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.smsg{color:var(--muted);font-size:12px}
+.sub{margin:6px 0 0;font-family:var(--f-display);font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.eacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.eacts .btn{padding:3px 9px;font-size:12.5px}
+.keys{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12.5px;color:var(--muted)}
+.keys kbd{font-family:var(--f-mono);font-size:11.5px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:3px;padding:0 5px;justify-self:start;white-space:nowrap}
+
+.status{grid-area:status;display:flex;align-items:center;gap:14px;padding:5px 16px;border-top:1px solid var(--rule);background:var(--panel);font-family:var(--f-mono);font-size:12px;flex-wrap:wrap}
+#coords{font-variant-numeric:tabular-nums;min-width:13em}
+.status .sp{margin-left:auto;color:var(--muted)}
+.status select{font-family:var(--f-mono);font-size:11px;border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:1px 2px}
+.tg{border:1px solid var(--rule);background:transparent;border-radius:3px;padding:1px 7px;font-family:var(--f-mono);font-size:11px;letter-spacing:.06em;color:var(--muted)}
+.tg[aria-pressed="true"]{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+
+.modal{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:10}
+.sheet{background:var(--panel);border:1px solid var(--rule);border-radius:6px;width:min(720px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:16px}
+.mhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mhead h2{margin:0;font-family:var(--f-display);font-size:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.hint{margin:0;font-size:13px;color:var(--muted);line-height:1.5;max-width:65ch}
+.mfoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.tbl{overflow-x:auto;border:1px solid var(--rule);border-radius:4px;background:var(--paper)}
+.tbl table{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:6px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+.tbl td{padding:6px 10px;border-bottom:1px solid var(--rule)}
+.tbl tr:last-child td{border-bottom:none}
+.tbl td.n,.tbl th.n{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl tfoot td{font-weight:600;border-top:1px solid var(--rule)}
+.tbl tbody tr.clickable{cursor:pointer}
+.tbl tbody tr.clickable:hover{background:var(--accent-soft)}
+.plist{display:flex;flex-direction:column;gap:4px}
+.plist button{display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:left;border:1px solid var(--rule);background:var(--paper);border-radius:4px;padding:8px 12px;font-size:13.5px}
+.plist button:hover{border-color:var(--accent)}
+.plist small{color:var(--muted);font-family:var(--f-mono);font-size:11.5px}
+#hosts{position:fixed;left:-10000px;top:0;width:480px;height:360px;overflow:hidden;visibility:hidden}
+#hosts iframe{width:480px;height:360px;border:0}
+
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule)}
+.tabs button{border:1px solid var(--rule);border-bottom:none;background:var(--paper);border-radius:4px 4px 0 0;padding:5px 12px;font-size:13px;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{background:var(--panel);font-weight:600}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.form select,.form input{border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:4px 6px;font-family:var(--f-mono);font-size:12.5px;color:var(--ink)}
+.form .wide{grid-column:1/-1}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;margin-top:6px}
+.ctl select,.ctl input:not([type=checkbox]){border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:2px 5px;font-family:var(--f-mono);font-size:12px;min-width:0}
+.ctl input[type=number]{width:64px}
+.ctl input[type=range]{flex:1;min-width:90px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px;align-items:center;padding:3px 6px;font-size:12.5px;border-radius:4px}
+.srow:hover{background:var(--accent-soft)}
+.srow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow select,.srow input{border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:1px 4px;font-family:var(--f-mono);font-size:11.5px;width:62px}
+.srow .x{border:none;background:none;color:var(--muted);font-size:15px;padding:0 3px}
+.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.mlist button{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--rule);background:var(--paper);border-radius:4px;padding:8px 10px;font-size:13.5px}
+.mlist button:hover{border-color:var(--accent)}
+.mlist small{color:var(--muted);font-size:12px;line-height:1.35}
+.toolbar label{display:flex;gap:6px;align-items:center;font-size:12.5px}
+.clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 10px;max-height:150px;overflow-y:auto;border:1px solid var(--rule);border-radius:4px;background:var(--paper);padding:6px 8px;font-size:12.5px}
+.clist label{display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-q{display:flex;gap:4px;margin-bottom:6px}
+.lib-q input,.lib-q select{min-width:0;border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:3px 6px;font-size:12.5px}
+.lib-q input{flex:1}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;max-height:34vh;overflow-y:auto}
+.tile{position:relative;display:flex;flex-direction:column;gap:2px;border:1px solid var(--rule);background:var(--paper);border-radius:4px;padding:4px;font-size:11.5px;text-align:left;cursor:grab}
+.tile:hover,.tile:focus-visible{border-color:var(--accent)}
+.tile img,.tile .noimg{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:2px;background:var(--chrome)}
+.tile b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile small{color:var(--muted);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .x{position:absolute;right:2px;top:2px;border:none;background:var(--panel);border-radius:3px;color:var(--muted);font-size:13px;line-height:1;padding:1px 4px;opacity:0}
+.tile:hover .x,.tile .x:focus-visible{opacity:1}
+.tile .x:hover{color:var(--err)}
+.stage.drop{outline:2px dashed var(--accent);outline-offset:-4px}
+#libThumb{width:192px;height:144px;border:1px solid var(--rule);border-radius:4px;background:var(--chrome);object-fit:contain}
+
+@media (max-width:760px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top" "tools" "stage" "status"}
+  .top{padding:8px 12px;gap:10px}
+  .brand small{display:none}
+  .narrow-only{display:inline-flex}
+  .tools{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:4px 8px;border-right:none;border-bottom:1px solid var(--rule)}
+  .tool{flex:none}
+  .tsep{width:1px;height:24px;margin:0 4px}
+  .side{position:fixed;right:0;top:0;bottom:0;width:min(340px,92vw);z-index:5;transform:translateX(105%);transition:transform .2s ease;box-shadow:-8px 0 24px #0003}
+  .side.open{transform:none}
+  #coords{min-width:0}
+}
+@media (prefers-reduced-motion:reduce){.side{transition:none}}
+</style>
+
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 2.5l5 2.5v5l-5 2.5L1 10V5z"/><path d="M14 7.5l5 2.5v5l-5 2.5-5-2.5"/><path d="M11 10l3 1.5"/></svg>
+      Planform Assembly <small>components · mates · mm</small>
+    </div>
+    <div class="filebar">
+      <button class="btn" id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="btn" id="bRedo" title="Redo (Ctrl+Y)">Redo</button>
+      <button class="btn narrow-only" id="bPanel">Components</button>
+    </div>
+  </header>
+
+  <nav class="tools" id="tools" aria-label="Assembly tools">
+    <button class="tool" id="tInsert" title="Insert a part as a component (I)" aria-label="Insert component"><svg viewBox="0 0 22 22"><path d="M11 3l7 3.5v9L11 19l-7-3.5v-9z"/><path d="M11 8v6M8 11h6"/></svg><span class="k">I</span></button>
+    <span class="tsep"></span>
+    <button class="tool" id="tMove" title="Move the selected component (G)" aria-label="Move" aria-pressed="true"><svg viewBox="0 0 22 22"><path d="M11 2v18M2 11h18M11 2l-3 3M11 2l3 3M11 20l-3-3M11 20l3-3M2 11l3-3M2 11l3 3M20 11l-3-3M20 11l-3 3"/></svg><span class="k">G</span></button>
+    <button class="tool" id="tRotate" title="Rotate the selected component (R)" aria-label="Rotate" aria-pressed="false"><svg viewBox="0 0 22 22"><path d="M18 11a7 7 0 1 1-2.05-4.95"/><path d="M16 2v4.5h-4.5"/></svg><span class="k">R</span></button>
+    <span class="tsep"></span>
+    <button class="tool" data-mate="coincident" title="Coincident: two faces touch (or two axes line up) (1)" aria-label="Coincident mate" aria-pressed="false"><svg viewBox="0 0 22 22"><rect x="3" y="4" width="16" height="6" rx="1"/><rect x="5" y="12" width="12" height="6" rx="1"/><path d="M1 11h20" stroke-dasharray="2 2"/></svg><span class="k">1</span></button>
+    <button class="tool" data-mate="concentric" title="Concentric: two round faces share an axis (2)" aria-label="Concentric mate" aria-pressed="false"><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="8"/><circle cx="11" cy="11" r="4"/><path d="M11 1v20" stroke-dasharray="2 2"/></svg><span class="k">2</span></button>
+    <button class="tool" data-mate="distance" title="Distance: two faces a set gap apart (3)" aria-label="Distance mate" aria-pressed="false"><svg viewBox="0 0 22 22"><path d="M3 3v16M19 3v16M5 11h12M5 11l3-3M5 11l3 3M17 11l-3-3M17 11l-3 3"/></svg><span class="k">3</span></button>
+    <button class="tool" data-mate="angle" title="Angle: two faces or axes at a set angle (4)" aria-label="Angle mate" aria-pressed="false"><svg viewBox="0 0 22 22"><path d="M3 19h16M3 19L15 5"/><path d="M10 19a7 7 0 0 0-2-5"/></svg><span class="k">4</span></button>
+    <button class="tool" id="tMech" title="Mechanical mates: gear, rack and pinion, cam, path, width, slot, symmetric, limits (5)" aria-label="Mechanical mates"><svg viewBox="0 0 22 22"><circle cx="8" cy="9" r="4.5"/><circle cx="15.5" cy="15" r="3"/><path d="M8 2.5v2M8 13.5v2M1.5 9h2M12.5 9h2M3.4 4.4l1.4 1.4M11.2 12.2l1.4 1.4M15.5 10.5v1.5M15.5 18v1.5M19.9 15h-1.4M12.5 15h-1.4"/></svg><span class="k">5</span></button>
+    <span class="tsep"></span>
+    <button class="tool" id="tFasten" title="Smart fasteners: click a hole to bolt the parts it goes through (B)" aria-label="Smart fasteners"><svg viewBox="0 0 22 22"><path d="M7 3h8l1.5 3H5.5z"/><path d="M9 6v13M13 6v13M9 9l4 1.5M9 12l4 1.5M9 15l4 1.5"/></svg><span class="k">B</span></button>
+    <button class="tool" id="tPattern" title="Pattern the selected component: in a line, round an axis, in a part’s holes, or mirrored (P)" aria-label="Component pattern"><svg viewBox="0 0 22 22"><rect x="2.5" y="2.5" width="6" height="6" rx="1"/><rect x="13.5" y="2.5" width="6" height="6" rx="1" stroke-dasharray="2 1.5"/><rect x="2.5" y="13.5" width="6" height="6" rx="1" stroke-dasharray="2 1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1" stroke-dasharray="2 1.5"/></svg><span class="k">P</span></button>
+    <span class="tsep"></span>
+    <button class="tool" id="tInterf" title="Interference and clearance: what overlaps, what touches, what is too close (X)" aria-label="Interference and clearance check"><svg viewBox="0 0 22 22"><circle cx="8.5" cy="11" r="5.5"/><circle cx="13.5" cy="11" r="5.5"/><path d="M11 6.6v8.8" stroke-width="2.2"/></svg></button>
+    <button class="tool" id="tFit" title="Fit: pick a hole and its shaft, say what they should do, and get the tolerance for each (L)" aria-label="Suggest a fit" aria-pressed="false"><svg viewBox="0 0 22 22"><path d="M3 3h16v4.5H3zM3 14.5h16V19H3z"/><path d="M1 9.5h14v3H1z"/><path d="M15 11h6" stroke-dasharray="2 1.5"/></svg><span class="k">L</span></button>
+    <button class="tool" id="tStack" title="Tolerance stack-up: pick two flat faces to see how far their distance can vary (T)" aria-label="Tolerance stack-up" aria-pressed="false"><svg viewBox="0 0 22 22"><rect x="4" y="4" width="4" height="9"/><rect x="8" y="4" width="6" height="9"/><rect x="14" y="4" width="4" height="9"/><path d="M4 18h14M4 18l2.5-1.8M4 18l2.5 1.8M18 18l-2.5-1.8M18 18l-2.5 1.8M4 15v4.5M18 15v4.5"/></svg><span class="k">T</span></button>
+    <button class="tool" id="tBom" title="Parts list (bill of materials)" aria-label="Parts list"><svg viewBox="0 0 22 22"><rect x="4" y="3" width="14" height="16" rx="1"/><path d="M7 7h8M7 11h8M7 15h5"/></svg></button>
+  </nav>
+
+  <main class="stage" id="stage">
+    <canvas id="vp" aria-label="3D view of the assembly"></canvas>
+    <div class="views" aria-label="Standard views">
+      <button data-view="top" title="Top view (7)">TOP</button>
+      <button data-view="front" title="Front view (1)">FRONT</button>
+      <button data-view="right" title="Right view (3)">RIGHT</button>
+      <button data-view="iso" title="Isometric view (0)">ISO</button>
+      <button data-view="fit" title="Fit all (F)">FIT</button>
+    </div>
+    <div class="blank" id="blank" hidden><div><b>An empty assembly</b><span>Insert parts from this workspace as components. The first one is grounded; mate the others to it with faces and axes.</span><button class="btn primary" id="bInsert2">Insert a part…</button></div></div>
+    <div class="toolbar" id="toolbar" hidden aria-live="polite"></div>
+    <div class="toast" id="toast" hidden></div>
+  </main>
+
+  <aside class="side" id="side">
+    <div class="sect">
+      <h2>Components <span class="acts"><button id="bInsert" title="Insert a part (I)">Insert…</button></span></h2>
+      <div class="list" id="tree" role="listbox" aria-label="Components"></div>
+    </div>
+    <div class="sect">
+      <h2>Library <span class="acts"><button id="bLibSave" title="Save the selected component (or, with nothing selected, this assembly) to the parts library">Save…</button></span></h2>
+      <div class="lib-q"><input id="libQ" type="search" placeholder="Search the library" aria-label="Search the library"><select id="libCat" aria-label="Category"></select></div>
+      <div class="lib" id="libList" aria-label="Library entries: drag one into the view, or press Enter to insert it"></div>
+      <p class="empty" id="libWhere" style="margin-top:6px;font-size:12px"></p>
+    </div>
+    <div class="sect">
+      <h2>Mates <span class="acts"><button id="bSolve" title="Solve the mates again">Solve</button></span></h2>
+      <div class="list" id="mates" aria-label="Mates"></div>
+      <p class="solve" id="solveMsg" aria-live="polite"></p>
+    </div>
+    <div class="sect">
+      <h2>Configurations</h2>
+      <div id="configs"></div>
+    </div>
+    <div class="sect">
+      <h2>Exploded view <span class="acts"><button id="bExplAuto" title="Make a new exploded view, every part pulled out from the middle">Auto</button><button id="bExplStep" title="Move the selected component in this exploded view">Add step</button></span></h2>
+      <div class="ctl"><select id="explSel" aria-label="Exploded view"></select><button class="btn" id="bExplode" aria-pressed="false" style="padding:2px 9px;font-size:12.5px">Explode</button><button class="btn" id="bExplPlay" style="padding:2px 9px;font-size:12.5px" title="Play the explode, then collapse">Play</button></div>
+      <div class="ctl"><input type="range" id="explT" min="0" max="1" step="0.01" value="1" aria-label="How far apart"></div>
+      <div class="list" id="explSteps"></div>
+    </div>
+    <div class="sect">
+      <h2>Motion study <span class="acts"><button id="bMotor" title="Turn the selected component about its concentric mate">Add motor</button></span></h2>
+      <div id="drivers"></div>
+      <div class="ctl"><select id="drvAdd" aria-label="Drive a mate"></select></div>
+      <div class="ctl"><label>Time <input type="number" id="mDur" min="0.2" max="120" step="0.5" value="2"> s</label><label><input type="number" id="mFps" min="5" max="60" step="5" value="25"> fps</label><label title="Check every frame for parts running into each other"><input type="checkbox" id="mClash"> collisions</label></div>
+      <div class="eacts"><button class="btn primary" id="bPlay">Play</button><button class="btn" id="bRec" title="Play and save a WebM video">Record</button><button class="btn" id="bStop" disabled>Stop</button></div>
+      <p class="empty" id="motionMsg" style="margin-top:6px"></p>
+    </div>
+    <div class="sect">
+      <h2>Properties</h2>
+      <div class="props" id="props"></div>
+    </div>
+    <div class="sect">
+      <h2>Keys</h2>
+      <ul class="keys">
+        <li><kbd id="kOrbK">Left-drag</kbd></li><li id="kOrbV">orbit · click picks</li>
+        <li><kbd id="kPanK">Right-drag</kbd></li><li id="kPanV">pan · wheel zooms</li>
+        <li><kbd>1 2 3 4</kbd></li><li>coincident, concentric, distance, angle</li>
+        <li><kbd>G</kbd> <kbd>R</kbd></li><li>move, rotate the selected component</li>
+        <li><kbd>P</kbd> <kbd>X</kbd></li><li>pattern or mirror; interference and clearance</li>
+        <li><kbd>Del</kbd></li><li>remove the selected component or mate</li>
+        <li><kbd>Esc</kbd></li><li>cancel picking</li>
+      </ul>
+    </div>
+  </aside>
+
+  <footer class="status">
+    <span id="coords">Ready</span>
+    <span id="info"></span>
+    <span class="toggles"><button class="tg" id="tgEdges" aria-pressed="true" title="Show edges">EDGES</button> <button class="tg" id="tgCollide" aria-pressed="false" title="Stop a dragged component where it runs into another">COLLIDE</button> <button class="tg" id="tgLight" aria-pressed="false" title="Lightweight: show each part as its box until you select it (for big assemblies)">LIGHT</button></span>
+    <label>Mouse <select id="mouseSel" aria-label="Mouse controls"><option value="planform">Planform</option><option value="solidworks">SolidWorks</option><option value="solidworks-rev">SolidWorks (reversed wheel)</option></select></label>
+    <span class="sp" id="solveTag"></span>
+  </footer>
+</div>
+
+<div class="modal" id="mInsert" hidden role="dialog" aria-modal="true" aria-labelledby="mInsertT">
+  <div class="sheet">
+    <div class="mhead"><h2 id="mInsertT">Insert a component</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-tab="parts" aria-selected="true">Parts</button><button role="tab" data-tab="asms" aria-selected="false">Assemblies</button><button role="tab" data-tab="hw" aria-selected="false">Hardware</button></div>
+    <div data-pane="parts"><p class="hint">Components are linked to their part: change the part in its own tab and the assembly follows.</p><div class="plist" id="plist"></div></div>
+    <div data-pane="asms" hidden><p class="hint">An assembly goes in as one rigid component (a sub-assembly). Change it in its own tab and this one follows.</p><div class="plist" id="alist"></div></div>
+    <div data-pane="hw" hidden>
+      <p class="hint">Standard parts, made to the sizes in the standard. Threads are shown, not modelled. For bolts through holes, the B tool picks sizes for you. <button class="btn" id="bStdParts">All standard parts… (Ctrl+K)</button></p>
+      <div class="form"><label>Type <select id="hwType"></select></label><label>Standard <select id="hwStd"></select></label><label>Size <select id="hwSize"></select></label><label id="hwLenL">Length (mm) <select id="hwLen"></select></label><p class="hint wide" id="hwInfo"></p></div>
+      <div class="mfoot"><button class="btn primary" id="bHwInsert">Insert</button></div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="mInterf" hidden role="dialog" aria-modal="true" aria-labelledby="mInterfT">
+  <div class="sheet">
+    <div class="mhead"><h2 id="mInterfT">Interference and clearance</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-itab="interf" aria-selected="true">Interference</button><button role="tab" data-itab="clear" aria-selected="false">Clearance</button></div>
+    <div class="ctl" style="margin-top:0"><b style="font-weight:500">Components</b><button class="btn" data-ipick="all" style="padding:1px 8px;font-size:12px">All</button><button class="btn" data-ipick="none" style="padding:1px 8px;font-size:12px">None</button><button class="btn" data-ipick="sel" style="padding:1px 8px;font-size:12px">Selected only</button></div>
+    <div class="clist" id="interfComps" aria-label="Components to check"></div>
+    <div class="ctl"><label data-ifor="interf" title="Faces that only touch (a part sitting on another, a pin the size of its hole) are listed as touching"><input type="checkbox" id="ifTouch"> touching faces count</label><label title="A bolt, washer or nut with the part whose hole it sits in, and with the other fasteners in that hole"><input type="checkbox" id="ifSkipHw" checked> skip fasteners in their own holes</label><label data-ifor="clear" hidden>at least <input type="number" id="ifGap" value="2" min="0" step="0.5" aria-label="Minimum clearance (mm)"> mm apart</label><button class="btn primary" id="bIfRun" style="padding:2px 12px;font-size:12.5px;margin-left:auto">Check</button></div>
+    <div id="interfOut"></div>
+    <div class="mfoot"><button class="btn" id="bClearMarks">Clear marks</button><button class="btn primary" data-close>Done</button></div>
+  </div>
+</div>
+<div class="modal" id="mBom" hidden role="dialog" aria-modal="true" aria-labelledby="mBomT">
+  <div class="sheet">
+    <div class="mhead"><h2 id="mBomT">Parts list</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <p class="hint">Mass comes from each part's volume and the material chosen under Part in Planform 3D (aluminium unless set).</p>
+    <div id="bomOut"></div>
+    <div class="mfoot"><button class="btn primary" id="bCsv">Export CSV</button><button class="btn" id="bCost" title="Price each part as it would be made">Add cost</button><button class="btn" data-close>Done</button></div>
+  </div>
+</div>
+<div class="modal" id="mFit" hidden role="dialog" aria-modal="true" aria-labelledby="mFitT">
+  <div class="sheet">
+    <div class="mhead"><h2 id="mFitT">Fit</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <div id="ftOut" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="mfoot"><button class="btn" data-close>Done</button></div>
+  </div>
+</div>
+<div class="modal" id="mStack" hidden role="dialog" aria-modal="true" aria-labelledby="mStackT">
+  <div class="sheet">
+    <div class="mhead"><h2 id="mStackT">Tolerance stack-up</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <p class="hint">The sizes between the two faces, found through the mates. Change a size or a tolerance here to try it; the parts stay as they are.</p>
+    <div class="ft-wrap" id="stRows"></div>
+    <div id="stOut"></div>
+    <div class="ft-form"><label>What you need (mm), like 0.1 to 0.5 <input id="stNeed" autocomplete="off"></label></div>
+    <div class="mfoot"><button class="btn" id="stAdd">Add a size</button><button class="btn primary" data-close>Done</button></div>
+  </div>
+</div>
+<div class="modal" id="mMech" hidden role="dialog" aria-modal="true" aria-labelledby="mMechT">
+  <div class="sheet">
+    <div class="mhead"><h2 id="mMechT">Mechanical mates</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <div class="mlist" id="mechList"></div>
+  </div>
+</div>
+<div class="modal" id="mPattern" hidden role="dialog" aria-modal="true" aria-labelledby="mPatternT">
+  <div class="sheet">
+    <div class="mhead"><h2 id="mPatternT">Pattern a component</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <p class="hint" id="patHint"></p>
+    <div class="form">
+      <label>Kind <select id="patKind"><option value="linear">In a line (or a grid)</option><option value="circular">Round an axis</option><option value="holes">In the part’s holes (follows them)</option><option value="mirror">Mirror about a plane</option></select></label>
+      <label data-for="linear circular">Count <input type="number" id="patCount" min="2" max="200" value="4"></label>
+      <label data-for="linear">Direction <select id="patDir"><option>X</option><option>Y</option><option>Z</option><option>-X</option><option>-Y</option><option>-Z</option></select></label>
+      <label data-for="linear">Spacing (mm) <input type="number" id="patSpace" step="1" value="50"></label>
+      <label data-for="linear">Second direction <select id="patDir2"><option value="">none</option><option>X</option><option>Y</option><option>Z</option><option>-X</option><option>-Y</option><option>-Z</option></select></label>
+      <label data-for="linear">Count, second <input type="number" id="patCount2" min="1" max="200" value="2"></label>
+      <label data-for="linear">Spacing, second (mm) <input type="number" id="patSpace2" step="1" value="50"></label>
+      <label data-for="circular">Axis <select id="patAxis"><option>Z</option><option>X</option><option>Y</option></select></label>
+      <label data-for="circular">Through X, Y, Z (mm) <input id="patAt" value="0, 0, 0"></label>
+      <label data-for="circular">Total angle (°) <input type="number" id="patAngle" value="360"></label>
+      <label data-for="holes" class="wide" style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="patStack" checked> and the washers and nut in the same hole</label>
+      <label data-for="mirror">Plane <select id="mirPlane"><option value="0">YZ (square to X)</option><option value="1">XZ (square to Y)</option><option value="2">XY (square to Z)</option><option value="face">A flat face I pick</option></select></label>
+      <label data-for="mirror">At (mm along its normal) <input type="number" id="mirAt" step="1" value="0"></label>
+      <label data-for="mirror">The copy is <select id="mirHand"><option value="auto">decided from the part’s shape</option><option value="same">the same part (it is symmetric)</option><option value="opposite">the opposite-hand part</option></select></label>
+    </div>
+    <div class="mfoot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="bPatOk">Make pattern</button></div>
+  </div>
+</div>
+<div class="modal" id="mLib" hidden role="dialog" aria-modal="true" aria-labelledby="mLibT">
+  <div class="sheet" style="width:min(520px,100%)">
+    <div class="mhead"><h2 id="mLibT">Save to the library</h2><button class="btn" data-close aria-label="Close">✕</button></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+      <img id="libThumb" alt="Picture of the entry">
+      <div class="form" style="flex:1;min-width:200px;grid-template-columns:1fr">
+        <label>Name <input id="libName" maxlength="120"></label>
+        <label>Category <input id="libCatIn" list="libCats" maxlength="60" placeholder="Brackets, Fasteners, Motors…"><datalist id="libCats"></datalist></label>
+        <label>Note (searched too) <input id="libNote" maxlength="300"></label>
+      </div>
+    </div>
+    <p class="hint" id="libHint"></p>
+    <div class="mfoot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="bLibOk">Save</button></div>
+  </div>
+</div>
+<div id="hosts" aria-hidden="true"></div>
+
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script src="vendor/three/TransformControls.js"></script>
+<script src="planform-standards.js"></script>
+<script src="planform-sketch.js"></script>
+<script src="planform-body.js"></script>
+<script src="planform-parts.js"></script>
+<script src="planform-parts-fasteners.js"></script>
+<script src="planform-parts-drive.js"></script>
+<script src="planform-parts-frame.js"></script>
+<script src="planform-parts-ui.js"></script>
+<script src="planform-hardware.js"></script>
+<script src="planform-materials.js"></script>
+<script src="planform-cost.js"></script>
+<script src="planform-asm.js"></script>
+<script src="planform-fits.js"></script>
+<script src="planform-fits-ui.js"></script><!-- fits and tolerance stack-ups -->
+<script src="planform-library.js"></script>
+<script src="planform-config.js"></script>
+<script src="planform-params.js"></script>
+<script src="planform-units.js"></script><!-- 0.8: document unit, selection filter, glTF / GLB / 3MF -->
+<script src="planform-selfilter.js"></script>
+<script src="planform-exchange.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const A = window.PlanformAsm, HW = window.PlanformHardware, S = window.PlanformStandards, C = window.PlanformConfig;
+const D2R = Math.PI / 180;
+// Opened as a document tab of the Planform workspace (planform-asm.html?doc=…)
+const DOC = new URLSearchParams(location.search).get('doc');
+const KEY = DOC ? 'planform-asm-v1-doc-' + DOC : 'planform-asm-v1';
+const REG = 'planform-docs', PART_KEY = id => 'planform-3d-v1-doc-' + id;
+
+const fmt = (n, d = 2) => { const k = 10 ** d, v = Math.round(n * k) / k; return String(Object.is(v, -0) ? 0 : v); };
+// 0.8: the document unit (lengths shown in mm or inches; the assembly keeps mm) and the selection filter
+const UN = window.PlanformUnits, SF = window.PlanformSelFilter ? window.PlanformSelFilter.create('model', { store: (() => { try { return localStorage; } catch (_) { return null; } })(), key: 'planform-selfilter-asm' }) : null;
+let docUnits = 'mm';
+const SFa = k => !SF || SF.allows(k);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } };
+
+if (!window.THREE || !THREE.OrbitControls || !THREE.TransformControls || !A || !HW) {
+  $('#stage').innerHTML = '<p class="empty" style="padding:24px">The 3D engine could not load. Check your internet connection and reload the page.</p>';
+  return;
+}
+
+/* =================== document =================== */
+// comps: [{ id, part (workspace document id), inst, pose: { p, q }, grounded, hidden }]
+// mates: [{ id, type, a: ref, b: ref, value, flip, off }], ref = { comp, type: 'plane' | 'axis', p, n, r }
+let comps = [], mates = [], nextId = 1;
+// pats: [{ id, seed, kind: 'linear' | 'circular', … }] (instances are comps with .pat and .k);
+// explViews: [{ name, steps: [{ comps, dir, dist }] }]; study: { motors, drivers, duration, fps }
+let pats = [], explViews = [], study = { motors: [], drivers: [], duration: 2, fps: 25 };
+// configurations (planform-config.js): { active, list: [{ name, suppress: ['comp:3', 'mate:7'], mates: { id: value }, parts: { compId: name } }] }
+let configs = { active: null, list: [] };
+let sel = null, selMate = null;           // selected component id, selected mate id
+let lastSolve = null;
+const undoStack = [], redoStack = [];
+const snapshot = () => JSON.stringify({ app: 'planform-asm', comps, mates, nextId, pats, explViews, study, configs, docUnits: docUnits === 'in' ? 'in' : undefined });
+function restore(s) { const o = JSON.parse(s); if ((o.docUnits === 'in' ? 'in' : 'mm') !== docUnits) setDocUnits(o.docUnits, true); comps = o.comps || []; mates = o.mates || []; nextId = o.nextId || 1; pats = o.pats || []; explViews = o.explViews || []; study = Object.assign({ motors: [], drivers: [], duration: 2, fps: 25 }, o.study); configs = o.configs && Array.isArray(o.configs.list) ? o.configs : { active: null, list: [] }; if (explOn >= explViews.length) explOn = -1; if (!byId(sel)) sel = null; if (!mates.some(m => m.id === selMate)) selMate = null; }
+function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 100) undoStack.shift(); redoStack.length = 0; }
+function undo() { if (!undoStack.length) return toast('Nothing to undo.'); redoStack.push(snapshot()); restore(undoStack.pop()); refitAll(); refresh(); }
+function redo() { if (!redoStack.length) return toast('Nothing to redo.'); undoStack.push(snapshot()); restore(redoStack.pop()); refitAll(); refresh(); }
+const byId = id => id == null ? undefined : comps.find(c => c.id === id || String(c.id) === String(id));
+let saveT = 0;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, snapshot()); } catch (_) { toast('This computer’s storage is full or blocked, so changes may not be kept.', true); } }, 250); }
+
+/* =================== parts, by reference =================== */
+// Each part is loaded out of sight from its own page (planform-3d.html?doc=…&embed=1), which hands
+// over its solids. When the part is saved in its own tab, the assembly reloads it and follows.
+const registry = () => read(REG, []);
+// a component's part is a workspace part (its document id), a standard part ('hw:…') or an assembly ('asm:' + id)
+const isHw = id => typeof id === 'string' && (id.startsWith('hw:') || id.startsWith('sp:'));
+const isSub = id => typeof id === 'string' && id.startsWith('asm:');
+const ASM_KEY = id => 'planform-asm-v1-doc-' + id;
+// a workspace part in one of its configurations is 'partId@Config name': loaded, cached and counted as its own part
+const plainPart = id => typeof id === 'string' && !isHw(id) && !isSub(id);
+const baseOf = id => plainPart(id) ? id.split('@')[0] : id;
+const cfgOf = id => plainPart(id) && id.includes('@') ? id.slice(id.indexOf('@') + 1) : '';
+const partConfigs = docId => { const o = read(PART_KEY(docId), null); return o && o.configs && Array.isArray(o.configs.list) ? o.configs.list.map(x => x.name) : []; };
+// a component the active configuration suppresses is out of the solve, the view and the parts list
+const gone = c => !!(c.hidden || c.suppressed);
+// a flexible sub-assembly shows and solves its own parts; each is '<comp id>/<its id in the sub-assembly>'
+const isFlex = c => !!(c && c.flex && isSub(c.part) && parts.get(c.part) && (parts.get(c.part).subComps || []).length);
+const subComp = (c, id) => { const pt = parts.get(c.part); return pt && (pt.subComps || []).find(x => String(x.id) === String(id)); };
+function innerPose(c, id) {
+  const pl = playing && playing.flex && playing.flex.get(c.id);
+  return (pl && pl[id]) || (c.flexPoses && c.flexPoses[id]) || (subComp(c, id) || {}).pose || A.ID();
+}
+const subOf = c => { if (!isSub(c.part)) return null; const d = read(ASM_KEY(c.part.slice(4)), null); return d && Array.isArray(d.comps) ? { comps: d.comps, mates: d.mates || [] } : null; };
+const partInfo = id => {
+  if (isHw(id)) { const s = HW.parseKey(id); return s ? { id, kind: 'hardware', name: HW.nameOf(s) } : null; }
+  if (isSub(id)) return registry().find(d => d.id === id.slice(4) && d.kind === 'assembly');
+  const d = registry().find(x => x.id === baseOf(id) && x.kind === 'part');
+  return d && cfgOf(id) ? Object.assign({}, d, { name: `${d.name} (${cfgOf(id)})` }) : d;
+};
+const parts = new Map(); // id -> { status, frame, chunks, soup, adj, vol, bbox, ver }
+let reqSeq = 0; const waiting = new Map();
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || (e.data.type !== 'planform:mesh' && e.data.type !== 'planform:price')) return;
+  const w = waiting.get(e.data.reqId); if (w) { waiting.delete(e.data.reqId); w(e.data); }
+});
+function loadPart(id, stack = []) {
+  let pt = parts.get(id);
+  if (pt) return pt;
+  pt = { status: 'loading', ver: 0, chunks: [] }; parts.set(id, pt);
+  if (!partInfo(id)) { pt.status = 'missing'; return pt; }
+  if (isHw(id)) { const it = HW.make(HW.parseKey(id)); pt.hw = it; setTimeout(() => { if (parts.get(id) === pt) gotMesh(id, { chunks: it.chunks }); }, 0); return pt; }
+  if (isSub(id)) { pt.sub = true; loadSub(id, stack); return pt; }
+  // a mesh kept from before, for exactly this part as it is now; otherwise the part's page, in the queue
+  pt.cacheKey = meshKey(id);
+  cacheGet(pt.cacheKey).then(v => { if (parts.get(id) !== pt || pt.status !== 'loading') return; if (v && v.chunks) gotMesh(id, v); else queueFrame(id); });
+  return pt;
+}
+/* Workspace parts are read from their own page (planform-3d.html?embed=1), opened out of sight a few at a time and
+   closed once the mesh is in. Meshes are kept in IndexedDB under a hash of everything the part stores (and the
+   parameter tables, when it uses them), so a big assembly opens again without opening a page for each part. */
+const LOAD_AT_ONCE = 3, loadQ = []; let loadingNow = 0, loadTotal = 0;
+function queueFrame(id) { if (!loadQ.includes(id)) { loadQ.push(id); loadTotal++; } pumpLoads(); }
+function pumpLoads() {
+  while (loadingNow < LOAD_AT_ONCE && loadQ.length) {
+    const id = loadQ.shift(), pt = parts.get(id); if (!pt || pt.frame) continue;
+    loadingNow++; pt.slot = true;
+    const f = document.createElement('iframe');
+    f.title = 'part ' + id; f.tabIndex = -1;
+    f.addEventListener('load', () => askMesh(id));
+    f.src = `planform-3d.html?doc=${encodeURIComponent(baseOf(id))}&embed=1${cfgOf(id) ? '&cfg=' + encodeURIComponent(cfgOf(id)) : ''}`;
+    $('#hosts').appendChild(f); pt.frame = f;
+  }
+  updLoadMsg();
+}
+function freeSlot(pt) { if (pt && pt.slot) { pt.slot = false; loadingNow--; } if (pt && pt.frame) { pt.frame.remove(); pt.frame = null; } pumpLoads(); }
+function updLoadMsg() {
+  const left = loadQ.length + loadingNow;
+  if (left) $('#coords').textContent = `Loading parts: ${loadTotal - left} of ${loadTotal}…`;
+  else if (loadTotal) { loadTotal = 0; $('#coords').textContent = 'Ready'; }
+}
+function hashStr(s) { let a = 0x811c9dc5, b = 0x9747b28c; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519); } return (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length.toString(36); }
+function meshKey(id) {
+  const pre = PART_KEY(baseOf(id)); let s = '';
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === pre || (k && k.startsWith(pre + '-') && !/-(context|mat|sim|dfm|tolask)$/.test(k))) s += k + '\u0000' + localStorage.getItem(k); }
+  if (/Params\.|"=/.test(s)) for (const d of registry()) if (d.kind === 'params') s += localStorage.getItem('planform-params-v1-doc-' + d.id) || '';
+  return id + '|n2|' + hashStr(s); // n2: meshes that carry face names and tolerances
+}
+const meshDB = (() => { let p = null; return () => p || (p = new Promise(res => { try { const r = indexedDB.open('planform-mesh-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('m'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (_) { res(null); } })); })();
+async function cacheGet(k) { const db = await meshDB(); if (!db) return null; return new Promise(res => { try { const q = db.transaction('m').objectStore('m').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (_) { res(null); } }); }
+async function cachePut(k, v) { const db = await meshDB(); if (!db) return; try { db.transaction('m', 'readwrite').objectStore('m').put(v, k); } catch (_) {} }
+function askMesh(id) {
+  const pt = parts.get(id); if (!pt || !pt.frame) return;
+  const reqId = 'm' + (++reqSeq);
+  waiting.set(reqId, d => gotMesh(id, d));
+  try { pt.frame.contentWindow.postMessage({ type: 'planform:mesh', reqId }, location.origin); } catch (_) {}
+  setTimeout(() => { if (waiting.delete(reqId)) { if (pt.status === 'loading') pt.status = 'error'; pt.refetch = false; freeSlot(pt); refresh(false); } }, 20000);
+}
+function gotMesh(id, d) {
+  const pt = parts.get(id); if (!pt) return;
+  if (pt.frame) { if (d.chunks && d.chunks.length) cachePut(pt.cacheKey || meshKey(id), { chunks: d.chunks, tols: d.tols || [], t: Date.now() }); pt.refetch = false; freeSlot(pt); }
+  for (const c of pt.chunks) { c.geom.dispose(); c.edges.dispose(); }
+  for (const m of Object.values(pt.mirC || {})) for (const c of m.chunks) { c.geom.dispose(); c.edges.dispose(); }
+  pt.mirC = null; pt.holeCache = null; pt.tols = d.tols || []; // the part's own tolerances (planform-fits.js)
+  let n = 0; for (const c of d.chunks) n += c.pos.length;
+  const soup = new Float32Array(n); let off = 0;
+  pt.chunks = d.chunks.map(c => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.pos, 3));
+    if (c.nor) g.setAttribute('normal', new THREE.BufferAttribute(c.nor, 3)); else g.computeVertexNormals();
+    let eg; if (c.edges && c.edges.length) { eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(c.edges, 3)); } else eg = new THREE.EdgesGeometry(g, 25);
+    const ch = { geom: g, edges: eg, color: c.color || '#8aa4bf', tri0: off / 9, name: c.name || '', faces: c.faces || null, faceOf: c.faceOf || null };
+    soup.set(c.pos, off); off += c.pos.length; return ch;
+  });
+  pt.tag = null; // the name of each triangle's face, where the part names them
+  if (pt.chunks.some(c => c.faceOf)) {
+    const names = [], ix = new Int32Array(soup.length / 9).fill(-1);
+    for (const c of pt.chunks) { if (!c.faceOf) continue; const b = names.length; names.push(...c.faces); for (let t = 0; t < c.faceOf.length; t++) if (c.faceOf[t] >= 0) ix[c.tri0 + t] = b + c.faceOf[t]; }
+    pt.tag = t => ix[t] >= 0 ? names[ix[t]] : null;
+  }
+  pt.soup = soup; pt.adj = null; pt.vol = Math.abs(A.volume(soup)); pt.bbox = soup.length ? A.bounds(soup) : null;
+  pt.status = soup.length ? 'ready' : 'empty'; pt.ver++;
+  if (pt.ver > 1 || mates.some(m => A.refsOfMate(m).some(([, r]) => refOnPart(r, id)))) refitRefs(id);
+  placeNew(); build();
+  if (resolveWhenLoaded && [...parts.values()].every(p => p.status !== 'loading')) { resolveWhenLoaded = false; solveNow(false); }
+  else if (pt.ver > 1 && mates.length) solveNow(false); else refresh(false);
+  if (pendingFit && [...parts.values()].every(p => p.status !== 'loading')) { pendingFit = false; setView('iso'); }
+  composeSubs();
+}
+// a sub-assembly: its own components, each loaded like any part, joined into one rigid solid
+function loadSub(id, stack = []) {
+  const pt = parts.get(id), doc = read(ASM_KEY(id.slice(4)), null);
+  pt.subComps = doc && Array.isArray(doc.comps) ? doc.comps.filter(c => !c.hidden && !c.suppressed) : [];
+  if (stack.includes(id) || id === 'asm:' + DOC) { pt.status = 'error'; return; }
+  pt.deps = [...new Set(pt.subComps.map(c => c.part))]; pt.depKey = null;
+  for (const d of pt.deps) loadPart(d, [...stack, id]);
+  if (!pt.deps.length) { pt.status = 'empty'; pt.ver++; return; }
+  composeSubs();
+}
+function composeSubs() {
+  for (const [id, pt] of parts) {
+    if (!pt.sub || !pt.deps || !pt.deps.length) continue;
+    const ds = pt.deps.map(d => parts.get(d));
+    if (ds.some(d => !d || d.status === 'loading')) continue;
+    const key = ds.map(d => d.ver).join(',');
+    if (pt.depKey === key) continue;
+    pt.depKey = key;
+    const chunks = [];
+    for (const sc of pt.subComps) {
+      const d = parts.get(sc.part); if (!d || d.status !== 'ready') continue;
+      (isOpp(sc) ? handOf(d, sc) : d).chunks.forEach((ch, i) => {
+        const o = d.chunks[i]; // a mirrored mesh keeps the order of its triangles
+        chunks.push({ pos: Float32Array.from(A.transformSoup(ch.geom.attributes.position.array, sc.pose)), color: ch.color, faces: o.faces && o.faces.map(n => `${sc.id}/${n}`), faceOf: o.faceOf });
+      });
+    }
+    gotMesh(id, { chunks });
+  }
+}
+// what a component weighs: { mass (g), material, density }
+function massInfo(id) {
+  const pt = parts.get(id);
+  if (isHw(id)) return { mass: pt && pt.hw ? pt.hw.vol / 1000 * pt.hw.density : 0, material: pt && pt.hw && pt.hw.material || 'Steel', density: pt && pt.hw ? pt.hw.density : 7.85, designation: pt && pt.hw ? pt.hw.designation || '' : '' };
+  if (isSub(id)) { const sub = pt && pt.subComps || []; return { mass: sub.reduce((s, c) => s + massInfo(c.part).mass, 0), material: 'Assembly', density: 0, sub: true }; }
+  const m = window.PlanformMaterials.of(localStorage.getItem(PART_KEY(baseOf(id)) + '-mat')); // planform-materials.js
+  return { mass: pt && pt.status === 'ready' ? pt.vol / 1000 * m.density : 0, material: m.label, density: m.density };
+}
+// a mirror copy that is the opposite hand (c.hand 'opposite', c.mir = [axis, centre x, y, z]) shows its part reflected in
+// its own plane square to that axis through that centre (PlanformAsm.mirrorPose): reflected meshes, kept per part version
+const isOpp = c => !!c && c.hand === 'opposite' && Array.isArray(c.mir) && c.mir.length === 4;
+function handOf(pt, c) {
+  const key = c.mir.join(','); pt.mirC = pt.mirC || {};
+  let m = pt.mirC[key]; if (m) return m;
+  const ax = c.mir[0], ctr = c.mir.slice(1);
+  const chunks = pt.chunks.map(ch => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.mirrorSoup(ch.geom.attributes.position.array, ax, ctr), 3)); g.computeVertexNormals();
+    return { geom: g, edges: new THREE.EdgesGeometry(g, 25), color: ch.color, tri0: ch.tri0 };
+  });
+  m = pt.mirC[key] = { chunks, soup: pt.soup ? A.mirrorSoup(pt.soup, ax, ctr) : new Float32Array(0) };
+  return m;
+}
+// components inserted before their part had loaded go beside the others once it has; one dropped from the library
+// sits with the middle of its underside where it was dropped
+function placeNew() {
+  for (const c of comps) {
+    if (c.dropAt) { const pt = parts.get(c.part); if (pt && pt.bbox) { const b = pt.bbox; c.pose.p = A.sub(c.dropAt, [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, b.lo[2]]).map(v => +v.toFixed(6)); delete c.dropAt; save(); } else if (pt && pt.status !== 'loading') delete c.dropAt; continue; }
+    if (!c.place) continue;
+    const pt = parts.get(c.part); if (!pt || pt.status === 'loading') return;
+    let x = 0; const others = comps.filter(o => o !== c && !o.place && parts.get(o.part) && parts.get(o.part).bbox);
+    for (const o of others) { const b = parts.get(o.part).bbox, w = A.transformSoup([b.lo[0], b.lo[1], b.lo[2], b.hi[0], b.hi[1], b.hi[2]], o.pose); x = Math.max(x, w[0] + 30, w[3] + 30); }
+    if (others.length && pt.bbox) c.pose.p = [x - pt.bbox.lo[0], 0, 0];
+    delete c.place; save();
+  }
+}
+// the part a mate's reference is on: a component's, or one inside a sub-assembly
+const refPart = r => { const c = byId(r.comp); if (!c) return null; if (r.inner == null) return c.part; const sc = subComp(c, r.inner); return sc ? sc.part : null; };
+const refOnPart = (r, id) => refPart(r) === id;
+// a part was edited: find each mated face again, by its name where the part names its faces, or else near where it was
+// (a thicker plate, a bigger hole). A named face that is gone is reported on the mate (m.lost: the picks to make again)
+// and the mate is left out of the solve; it comes back by itself if the face does.
+function refitRefs(id) {
+  const pt = parts.get(id); if (pt.status !== 'ready') return;
+  const adj = pt.adj || (pt.adj = A.adjacency(pt.soup)), gone = [];
+  let changed = false;
+  for (const m of [...mates, ...study.motors]) {
+    let turned = false;
+    for (const [k, r] of A.refsOfMate(m)) {
+      if (!refOnPart(r, id)) continue;
+      const g = A.refindFace(pt.soup, adj, r, pt.tag), was = !!(m.lost && m.lost.includes(k)); if (!g) continue;
+      if (g.lost && m.type === 'motor') continue; // it turns about where the axis was
+      if (g.lost) { if (!was) { m.lost = [...(m.lost || []), k]; changed = true; gone.push(m); } continue; }
+      if (was) { m.lost = m.lost.filter(x => x !== k); if (!m.lost.length) delete m.lost; changed = true; }
+      const f = g.f, face = pt.tag ? pt.tag(g.tri) : null;
+      const moved = Math.hypot(...A.sub(f.p, r.p)) > 1e-6 || A.dot(f.n, r.n) < 1 - 1e-9 || (f.r && Math.abs(f.r - (r.r || 0)) > 1e-6);
+      if (moved) { m[k] = Object.assign({}, r, { p: f.p, n: f.type === 'axis' && A.dot(f.n, r.n) < 0 ? A.mul(f.n, -1) : f.n, r: f.r }); changed = turned = true; }
+      if (face != null && m[k].face !== face) { m[k] = Object.assign({}, m[k], { face }); changed = true; }
+      if (m.type === 'path' && k === 'a') { const p = pathOf(pt, f.tris); if (p && JSON.stringify(p) !== JSON.stringify(m.path)) { m.path = p; changed = true; } }
+    }
+    if (turned && A.ROTARY.has(m.type) && m.type !== 'motor') setRef(m); // a motor is measured when the study runs
+  }
+  if (gone.length) toast(`${mateLabel(gone[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''}: a face on ${partName(id)} is gone. The mate is off until you pick it again.`, true);
+  if (changed) save();
+}
+// after undo or redo the mates are as they were, but the parts are as they are now
+function refitAll() { for (const id of new Set(mates.flatMap(m => A.refsOfMate(m).map(([, r]) => refPart(r))))) if (parts.has(id)) refitRefs(id); }
+// the outline of a flat face, for a path mate to follow
+function pathOf(pt, tris) { const loop = A.faceLoop(pt.soup, tris); return loop.length < 3 ? null : loop.map(q => q.map(v => +v.toFixed(5))); }
+// a gear, rack or screw mate measures turning from where the two components are now
+function setRef(m) { const fa = refFrame(m.a), fb = refFrame(m.b); if (fa && fb) m.ref = A.refState(m, fa.pose, fb.pose); }
+let reloadT = new Map(), resolveWhenLoaded = false;
+window.addEventListener('storage', e => {
+  if (!e.key) return;
+  if (e.key === REG) { for (const c of comps) if (parts.get(c.part) && parts.get(c.part).status === 'missing' && partInfo(c.part)) { parts.delete(c.part); loadPart(c.part); } refresh(false); return; }
+  if (e.key === 'planform-shop') { if (!$('#mBom').hidden) showBom(); return; }
+  if (e.key === 'planform-mouse' && e.newValue) { mouse = e.newValue; applyMouse(); return; }
+  for (const [id, pt] of parts) if (pt.sub && e.key === ASM_KEY(id.slice(4))) { clearTimeout(reloadT.get(id)); reloadT.set(id, setTimeout(() => loadSub(id), 350)); return; }
+  for (const [id, pt] of parts) {
+    if (e.key === PART_KEY(baseOf(id)) + '-mat' || e.key === PART_KEY(baseOf(id)) + '-dfm') { if (!$('#mBom').hidden) showBom(); return; }
+    if (e.key === PART_KEY(baseOf(id)) && !isHw(id) && !isSub(id)) {
+      clearTimeout(reloadT.get(id));
+      reloadT.set(id, setTimeout(() => {
+        pt.cacheKey = meshKey(id);
+        if (pt.frame) { try { pt.frame.contentWindow.location.reload(); } catch (_) { pt.frame.src = pt.frame.src; } }
+        else { pt.refetch = true; queueFrame(id); }
+      }, 350));
+    }
+  }
+});
+function partName(id) { const p = partInfo(id); return p ? p.name : 'Missing part'; }
+function compName(c) {
+  const same = comps.filter(x => x.part === c.part);
+  return same.length > 1 ? `${partName(c.part)} #${c.inst || same.indexOf(c) + 1}` : partName(c.part);
+}
+
+/* =================== three.js scene =================== */
+const canvas = $('#vp');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(40, 1, 0.5, 50000);
+cam.up.set(0, 0, 1); cam.position.set(220, -260, 200);
+const orbit = new THREE.OrbitControls(cam, canvas);
+orbit.screenSpacePanning = true; orbit.update();
+const tc = new THREE.TransformControls(cam, canvas);
+tc.setSize(0.85); tc.setTranslationSnap(null); tc.setRotationSnap(15 * D2R);
+scene.add(tc);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8090a0, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(0.6, -1, 1.6); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.25); fill.position.set(-1, 0.8, 0.4); scene.add(fill);
+let T = {};
+const gridGroup = new THREE.Group(); scene.add(gridGroup);
+function buildGrid() {
+  gridGroup.clear();
+  const [R, mi, ma] = docUnits === 'in' ? [304.8, 12.7, 50.8] : [300, 10, 50], mk = (step, col, skipMajor) => { // inch: ½" lines, 2" major
+    const pts = [];
+    for (let k = -Math.round(R / step); k <= Math.round(R / step); k++) { const v = k * step; if (skipMajor && Math.abs(v / ma - Math.round(v / ma)) < 1e-6) continue; if (k === 0) continue; pts.push(-R, v, 0, R, v, 0, v, -R, 0, v, R, 0); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: col }));
+  };
+  gridGroup.add(mk(mi, T.minor, true), mk(ma, T.major, false));
+  const ax = (a, b, col) => new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]), new THREE.LineBasicMaterial({ color: col }));
+  gridGroup.add(ax([-R, 0, 0], [R, 0, 0], T.axX), ax([0, -R, 0], [0, R, 0], T.axY));
+}
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue('--' + n).trim();
+  T = { paper: g('paper'), ink: g('ink'), minor: g('grid-minor'), major: g('grid-major'), axX: g('ax-x'), axY: g('ax-y'), accent: g('accent'), pick: g('pick'), clash: g('clash'), ok: g('ok') };
+  scene.background = new THREE.Color(T.paper);
+  buildGrid(); sync();
+}
+const display = { edges: true };
+const roots = new Map(); // comp id -> THREE.Group
+let clash = new Set();   // components marked by the interference check
+const marks = new THREE.Group(); scene.add(marks); // what the interference or clearance check found: overlaps, gaps
+function makeRoot(c) {
+  const pt = parts.get(c.part), r = new THREE.Group(), flex = isFlex(c), asInst = instanced(c);
+  r.userData = { id: c.id, ver: pt.ver, part: c.part, meshes: [], flex, inst: asInst, hand: isOpp(c) ? c.mir.join(',') : '' };
+  if (asInst) return r; // drawn with the other copies of its part (buildInst)
+  const add = (chunks, host, inner) => {
+    for (const ch of chunks) {
+      const m = new THREE.Mesh(ch.geom, new THREE.MeshStandardMaterial({ color: ch.color, roughness: 0.6, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide }));
+      m.userData = { comp: c.id, inner, tri0: ch.tri0, color: ch.color };
+      const e = new THREE.LineSegments(ch.edges, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.8 }));
+      host.add(m, e); r.userData.meshes.push({ m, e });
+    }
+  };
+  if (flex) for (const sc of pt.subComps) { // each part of the sub-assembly on its own, where it sits now
+    const ip = parts.get(sc.part); if (!ip || ip.status !== 'ready') continue;
+    const g = new THREE.Group(); g.userData.inner = sc.id; r.add(g); add(ip.chunks, g, sc.id);
+  }
+  else add(isOpp(c) ? handOf(pt, c).chunks : pt.chunks, r);
+  return r;
+}
+function build() {
+  const seen = new Set();
+  countCopies();
+  for (const c of comps) {
+    const pt = loadPart(c.part); seen.add(c.id);
+    let r = roots.get(c.id);
+    if (r && (r.userData.ver !== pt.ver || r.userData.part !== c.part || r.userData.flex !== isFlex(c) || r.userData.inst !== instanced(c) || r.userData.hand !== (isOpp(c) ? c.mir.join(',') : ''))) { if (tc.object === r) tc.detach(); scene.remove(r); roots.delete(c.id); r = null; }
+    if (!r && pt.status === 'ready') { r = makeRoot(c); roots.set(c.id, r); scene.add(r); }
+  }
+  for (const [id, r] of roots) if (!seen.has(id)) { if (tc.object === r) tc.detach(); scene.remove(r); roots.delete(id); }
+  // drop parts no component uses any more
+  const need = new Set(), addNeed = id => { if (need.has(id)) return; need.add(id); const q = parts.get(id); if (q && q.deps) q.deps.forEach(addNeed); };
+  comps.forEach(c => addNeed(c.part));
+  for (const [id, pt] of parts) if (!need.has(id)) { if (pt.frame) pt.frame.remove(); for (const ch of pt.chunks) { ch.geom.dispose(); ch.edges.dispose(); } parts.delete(id); }
+  buildInst();
+}
+
+/* =================== big assemblies: the copies of a part drawn at once =================== */
+// With many components, the copies of one part are drawn together: an InstancedMesh per chunk for the faces and
+// one merged line set for the edges, instead of a mesh and a line set for every copy. A copy too small on screen to
+// make out (under LOD_PX across) is drawn as its box, and Lightweight draws every part as boxes until it is selected.
+// The selected copy, a clashing one and flexible sub-assemblies are drawn on their own as before.
+const INST_MIN_COMPS = 40, INST_MIN_COPIES = 3, LOD_PX = 14;
+let lightweight = false, instCount = new Map();
+const instG = new Map(); // part id -> { ver, cap, faces: [InstancedMesh], box: InstancedMesh, edges: LineSegments, ids, sig }
+const instGroup = new THREE.Group(); scene.add(instGroup);
+function countCopies() { instCount = new Map(); for (const c of comps) if (!gone(c)) instCount.set(c.part, (instCount.get(c.part) || 0) + 1); }
+function instanced(c) {
+  const pt = parts.get(c.part);
+  if (!pt || pt.status !== 'ready' || !pt.bbox || isFlex(c) || isOpp(c) || sel === c.id || clash.has(c.id)) return false;
+  return lightweight || (comps.length >= INST_MIN_COMPS && (instCount.get(c.part) || 0) >= INST_MIN_COPIES);
+}
+function dropInst(g) {
+  for (const im of g.faces) { instGroup.remove(im); im.material.dispose(); }
+  instGroup.remove(g.box); g.box.geometry.dispose(); g.box.material.dispose();
+  instGroup.remove(g.edges); g.edges.geometry.dispose(); g.edges.material.dispose();
+}
+function buildInst() {
+  const want = new Map();
+  for (const c of comps) { const r = roots.get(c.id); if (r && r.userData.inst) { if (!want.has(c.part)) want.set(c.part, []); want.get(c.part).push(c.id); } }
+  for (const [id, g] of instG) { const pt = parts.get(id); if (!want.has(id) || !pt || g.ver !== pt.ver || g.cap < want.get(id).length) { dropInst(g); instG.delete(id); } }
+  for (const [id, list] of want) {
+    let g = instG.get(id);
+    if (!g) {
+      const pt = parts.get(id), cap = Math.max(8, list.length * 2), b = pt.bbox;
+      g = { ver: pt.ver, cap, faces: [], ids: [], sig: null };
+      for (const ch of pt.chunks) {
+        const im = new THREE.InstancedMesh(ch.geom, new THREE.MeshStandardMaterial({ color: ch.color, roughness: 0.6, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide }), cap);
+        im.count = 0; im.frustumCulled = false; im.userData = { tri0: ch.tri0, ids: [] }; g.faces.push(im); instGroup.add(im);
+      }
+      const bg = new THREE.BoxGeometry(Math.max(0.01, b.hi[0] - b.lo[0]), Math.max(0.01, b.hi[1] - b.lo[1]), Math.max(0.01, b.hi[2] - b.lo[2]));
+      bg.translate((b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2);
+      g.box = new THREE.InstancedMesh(bg, new THREE.MeshStandardMaterial({ color: (pt.chunks[0] || {}).color || '#8aa4bf', roughness: 0.85, transparent: true, opacity: 0.85 }), cap);
+      g.box.count = 0; g.box.frustumCulled = false; g.box.userData = { box: true, ids: [] }; instGroup.add(g.box);
+      g.edges = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.8 })); g.edges.frustumCulled = false; instGroup.add(g.edges);
+      instG.set(id, g);
+    }
+    g.ids = list; g.sig = null;
+  }
+}
+const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3(1, 1, 1), _c3 = new THREE.Vector3();
+function syncInst() {
+  if (!instG.size) return;
+  const k = (canvas.clientHeight || 600) / (2 * Math.tan(cam.fov * D2R / 2));
+  for (const [id, g] of instG) {
+    const pt = parts.get(id); if (!pt || !pt.bbox) continue;
+    const b = pt.bbox, mid = [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2], rad = Math.hypot(...A.sub(b.hi, b.lo)) / 2;
+    const faceIds = [], boxIds = [], near = [];
+    for (const cid of g.ids) {
+      const c = byId(cid); if (!c || gone(c)) continue;
+      const s = shownPose(c); _p3.set(...s.p); _q4.set(...s.q); _m4.compose(_p3, _q4, _s3);
+      const px = rad * k / Math.max(1e-6, cam.position.distanceTo(_c3.set(...A.toWorld(s, mid))));
+      if (lightweight || px < LOD_PX) { g.box.setMatrixAt(boxIds.length, _m4); boxIds.push(cid); }
+      else { for (const im of g.faces) im.setMatrixAt(faceIds.length, _m4); faceIds.push(cid); near.push(s); }
+    }
+    for (const im of g.faces) { im.count = faceIds.length; im.instanceMatrix.needsUpdate = true; im.userData.ids = faceIds; }
+    g.box.count = boxIds.length; g.box.instanceMatrix.needsUpdate = true; g.box.userData.ids = boxIds;
+    // the edges of the copies drawn in full, merged into one line set, made again only when they move
+    const sig = display.edges && !playing ? near.map(s => s.p.join(',') + ':' + s.q.join(',')).join(';') : '';
+    if (sig !== g.sig) {
+      g.sig = sig;
+      const src = sig ? pt.chunks.map(ch => ch.edges.attributes.position.array) : [];
+      let n = 0; for (const e of src) n += e.length * near.length;
+      const pos = new Float32Array(n); let o = 0;
+      if (sig) for (const s of near) for (const e of src) { pos.set(A.transformSoup(e, s), o); o += e.length; }
+      g.edges.geometry.dispose(); g.edges.geometry = new THREE.BufferGeometry(); g.edges.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    }
+    g.edges.visible = !!sig; g.edges.material.color.set(T.ink);
+  }
+}
+let lodT = 0;
+orbit.addEventListener('change', () => { if (!instG.size) return; clearTimeout(lodT); lodT = setTimeout(() => { syncInst(); requestRender(); }, 120); });
+function sync() {
+  for (const c of comps) {
+    const r = roots.get(c.id); if (!r) continue;
+    const sp = shownPose(c); r.position.set(...sp.p); r.quaternion.set(...sp.q); r.visible = !gone(c);
+    if (r.userData.flex) for (const g of r.children) if (g.userData.inner != null) { const s = innerPose(c, g.userData.inner); g.position.set(...s.p); g.quaternion.set(...s.q); }
+    // a part the interference or clearance check marked: red, or see-through when the overlap itself is drawn (marks)
+    const s = sel === c.id, bad = clash.has(c.id), ghost = bad && marks.children.length > 0;
+    for (const { m, e } of r.userData.meshes) {
+      m.material.color.set(bad && !ghost ? T.clash : m.userData.color);
+      if (m.material.transparent !== ghost) { m.material.transparent = ghost; m.material.opacity = ghost ? 0.3 : 1; m.material.depthWrite = !ghost; m.material.needsUpdate = true; }
+      m.material.emissive.set(s ? T.accent : '#000000'); m.material.emissiveIntensity = s ? 0.28 : 0;
+      e.material.color.set(s ? T.accent : T.ink); e.visible = display.edges;
+    }
+  }
+  syncInst();
+  scene.updateMatrixWorld(true);
+  const c = byId(sel), r = c && roots.get(c.id);
+  if (r && r.visible && !c.grounded && !c.pat && !pick && explOn < 0 && !playing) { if (tc.object !== r) tc.attach(r); } else tc.detach();
+  updExplLines(); updGlyphs(); requestRender();
+}
+let rq = false;
+function requestRender() { if (!rq) { rq = true; requestAnimationFrame(() => { rq = false; renderer.render(scene, cam); }); } }
+orbit.addEventListener('change', requestRender);
+tc.addEventListener('change', requestRender);
+tc.addEventListener('dragging-changed', e => { orbit.enabled = !e.value; });
+let tcUsed = false;
+tc.addEventListener('mouseDown', () => { tcUsed = true; pushUndo(); dragStart(); });
+tc.addEventListener('objectChange', () => {
+  const r = tc.object, c = r && byId(r.userData.id); if (!c) return;
+  c.pose = { p: [r.position.x, r.position.y, r.position.z], q: [r.quaternion.x, r.quaternion.y, r.quaternion.z, r.quaternion.w] };
+  if (collide && !dragCollide(c, r)) return;
+  $('#coords').textContent = `X ${fmt(c.pose.p[0])}  Y ${fmt(c.pose.p[1])}  Z ${fmt(c.pose.p[2])}`;
+  updGlyphs();
+});
+// let go: the mates pull the component back into place, keeping what they leave free
+tc.addEventListener('mouseUp', () => { drag = null; solveNow(false); });
+
+let W = 1, H = 1, pendingFit = true;
+function resize() {
+  const r = $('#stage').getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height);
+  renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); requestRender();
+}
+new ResizeObserver(resize).observe($('#stage'));
+function fit() {
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3(); for (const [id, r] of roots) if (r.visible) box.expandByObject(r);
+  fitBox(box);
+}
+// look at a box from where the camera is, filling the view (k > 1: a little further out)
+function fitBox(box, k = 1) {
+  const s = box.isEmpty() ? new THREE.Sphere(new THREE.Vector3(0, 0, 0), 80) : box.getBoundingSphere(new THREE.Sphere());
+  s.radius = Math.max(s.radius * k, 5);
+  const dir = cam.position.clone().sub(orbit.target).normalize();
+  orbit.target.copy(s.center);
+  const half = Math.min(cam.fov * D2R / 2, Math.atan(Math.tan(cam.fov * D2R / 2) * W / H));
+  cam.position.copy(s.center).addScaledVector(dir, s.radius / Math.sin(half) * 1.05);
+  orbit.update(); requestRender();
+}
+function setView(v) {
+  if (v === 'fit') return fit();
+  const dirs = { top: [0, -0.0001, 1], front: [0, -1, 0], right: [1, 0, 0], iso: [1, -1, 0.82] };
+  const d = cam.position.distanceTo(orbit.target);
+  cam.position.copy(orbit.target).addScaledVector(new THREE.Vector3(...dirs[v]).normalize(), d);
+  orbit.update(); fit();
+}
+document.querySelectorAll('.views button').forEach(b => b.onclick = () => { b.blur(); setView(b.dataset.view); });
+
+// mouse presets, shared with the other Planform pages
+let mouse = (() => { try { return localStorage.getItem('planform-mouse') || 'planform'; } catch (_) { return 'planform'; } })();
+function applyMouse() {
+  if (!['planform', 'solidworks', 'solidworks-rev'].includes(mouse)) mouse = 'planform';
+  const sw = mouse !== 'planform';
+  orbit.mouseButtons = sw ? { LEFT: -1, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN } : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+  orbit.zoomSpeed = mouse === 'solidworks-rev' ? -1 : 1;
+  $('#mouseSel').value = mouse;
+  $('#kOrbK').textContent = sw ? 'Middle-drag' : 'Left-drag'; $('#kOrbV').textContent = sw ? 'rotate · click picks' : 'orbit · click picks';
+}
+$('#mouseSel').onchange = e => { mouse = e.target.value; try { localStorage.setItem('planform-mouse', mouse); } catch (_) {} applyMouse(); e.target.blur(); };
+
+/* =================== picking =================== */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function hitAt(e) {
+  const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, cam);
+  const meshes = []; for (const [, g] of roots) if (g.visible) for (const { m } of g.userData.meshes) meshes.push(m);
+  for (const g of instG.values()) { for (const im of g.faces) if (im.count) meshes.push(im); if (g.box.count) meshes.push(g.box); }
+  const h = ray.intersectObjects(meshes, false)[0]; if (!h) return null;
+  const u = h.object.userData;
+  if (h.object.isInstancedMesh) return u.box ? { comp: u.ids[h.instanceId], box: true, point: h.point } : { comp: u.ids[h.instanceId], tri: u.tri0 + h.faceIndex, point: h.point };
+  return { comp: u.comp, inner: u.inner, tri: u.tri0 + h.faceIndex, point: h.point };
+}
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, b: e.button }; tcUsed = false; }, true); // capture: before the gizmo's own handler
+canvas.addEventListener('pointerup', e => {
+  if (!down || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || tcUsed) { down = null; return; }
+  down = null;
+  const h = hitAt(e);
+  if (h && !SFa(pick ? 'face' : 'body')) { $('#coords').textContent = SF.refusal(pick ? 'face' : 'body'); return; } // the selection filter
+  if (pick) return pickClick(h);
+  sel = h ? h.comp : null; selMate = null; refresh(false);
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// mate tools: pick the faces each mate needs, in order (most take one on each of two components)
+const PROMPTS = {
+  coincident: ['a flat face, or a round face for its axis', 'a face on another component'],
+  concentric: ['a round face (hole, pin, shaft)', 'a round face on another component'],
+  distance: ['a face on the first component', 'a face on another component'],
+  angle: ['a face or round face on the first component', 'a face or round face on another component'],
+  gear: ['the first gear’s round face (bore or hub)', 'the second gear’s round face'],
+  rack: ['the pinion’s round face', 'the rack’s toothed face'],
+  cam: ['the cam', 'the follower’s flat face that rides on the cam'],
+  screw: ['the round face of the nut, tapped hole or thread', 'the screw’s round face'],
+  path: ['a flat face whose outline is the path', 'a face on the part that follows the path'],
+  width: ['one side of the slot', 'the other side of the slot', 'one side of the tab', 'the other side of the tab'],
+  slot: ['one side of the slot', 'the other side of the slot', 'the pin’s round face'],
+  symmetric: ['a flat face on the first component', 'the matching face on the second', 'the plane of symmetry: a flat face'],
+  limitDistance: ['a face on the first component', 'a face on another component'],
+  limitAngle: ['a face or round face on the first component', 'a face or round face on another component'],
+};
+let pick = null; // { type, i, refs, tris } or { type: 'fastener', all }
+let pickMarks = [];
+function setMateTool(type) {
+  if (pick && pick.type === type) return leavePick();
+  if (comps.length < (type === 'fastener' ? 1 : 2)) return toast(type === 'fastener' ? 'Insert parts with holes first.' : 'Insert at least two components to mate them.', true);
+  if (explOn >= 0) setExplode(-1);
+  pick = type === 'fastener' ? { type, all: false } : { type, i: 0, refs: {}, tris: {} }; sel = null; canvas.style.cursor = 'crosshair'; refresh(false);
+}
+function leavePick() { pick = null; canvas.style.cursor = ''; clearPickMarks(); refresh(false); }
+function refAt(h) {
+  const c = byId(h.comp), sc = h.inner != null ? subComp(c, h.inner) : null, pt = parts.get(sc ? sc.part : c.part);
+  const f = A.pickFeature(pt.soup, h.tri, pt.adj || (pt.adj = A.adjacency(pt.soup)), pt.tag), face = pt.tag && pt.tag(h.tri);
+  const ref = { comp: c.id, type: f.type, p: f.p.map(v => +v.toFixed(6)), n: f.n.map(v => +v.toFixed(9)) };
+  if (sc) ref.inner = sc.id; // in that part's own frame
+  if (f.r) ref.r = +f.r.toFixed(6);
+  if (face != null) ref.face = face;
+  return { c, f, ref };
+}
+function pickClick(h) {
+  if (!h) return;
+  if (h.box) return toast('That part is shown as a box: zoom in, or turn Lightweight off, to pick its faces.', true);
+  if (pick.type === 'mirrorPlane') {
+    const { c, f } = refAt(h), job = pick;
+    if (f.type !== 'plane') return toast('Pick a flat face: the mirror plane goes through it.', true);
+    leavePick();
+    return makeMirror(byId(job.seed), A.toWorld(c.pose, f.p), A.unit(A.dirWorld(c.pose, f.n)), job.hand);
+  }
+  if (pick.type === 'fit' || pick.type === 'stack') return fitsUI.pick(h);
+  if (isOpp(byId(h.comp))) return toast('That is an opposite-hand mirror copy: work on the component it mirrors.', true);
+  if (pick.type === 'fastener') return h.inner != null ? toast('Make the sub-assembly rigid (Properties) to bolt through it.', true) : fastenAt(h);
+  const { c, f, ref } = refAt(h), M = A.MATES[pick.type], [key, kind, who] = M.picks[pick.i];
+  if (byId(c.id).pat) return toast('That is a pattern copy: mate the pattern’s seed instead.', true);
+  if (kind === 'axis' && ref.type !== 'axis') return toast('Pick a round face: a hole, pin or shaft.', true);
+  if (kind === 'plane' && ref.type !== 'plane') return toast('Pick a flat face.', true);
+  const before = M.picks.filter((_, i) => pick.again ? i !== pick.i && !pick.again.keys.includes(M.picks[i][0]) : i < pick.i).map(([k, , w]) => [w, pick.refs[k].comp]), same = before.find(([w]) => w === who);
+  if (same && same[1] !== c.id) return toast('Pick this face on the same component as the last one.', true);
+  if (!same && before.some(([, id]) => id === c.id) && !(pick.type === 'symmetric' && who === 'C')) return toast('Pick a face on another component.', true);
+  pick.refs[key] = ref; pick.tris[key] = f.tris; markPick(c, f.tris, ref.inner);
+  if (pick.again) return repicked(key);
+  pick.i++;
+  if (pick.i < M.picks.length) return updToolbar();
+  makeMate();
+}
+// a mate whose face is gone: pick that face again, and the mate goes on as it was
+function startRepick(m) {
+  if (explOn >= 0) setExplode(-1);
+  clearPickMarks(); const keys = m.lost.slice(), refs = Object.fromEntries(A.refsOfMate(m));
+  pick = { type: m.type, i: A.MATES[m.type].picks.findIndex(([k]) => k === keys[0]), refs, tris: {}, again: { id: m.id, keys } };
+  sel = null; selMate = m.id; canvas.style.cursor = 'crosshair'; refresh(false);
+}
+function repicked(key) {
+  const g = pick.again, m = mates.find(x => x.id === g.id), M = A.MATES[pick.type]; if (!m) return leavePick();
+  g.keys = g.keys.filter(k => k !== key);
+  if (g.keys.length) { pick.i = M.picks.findIndex(([k]) => k === g.keys[0]); return updToolbar(); }
+  const err = A.mateRefsError(m.type, pick.refs) || A.mateError(m.type, pick.refs.a, pick.refs.b);
+  if (err) { toast(err, true); return leavePick(); }
+  let path = null;
+  if (m.type === 'path' && pick.tris.a) { path = pathOf(parts.get(refPart(pick.refs.a)), pick.tris.a); if (!path) { toast('That face has no outline to follow. Pick another.', true); return leavePick(); } }
+  pushUndo(); Object.assign(m, pick.refs); delete m.lost; if (path) m.path = path;
+  if (A.ROTARY.has(m.type)) setRef(m);
+  leavePick(); solveNow(true, `${mateLabel(m)} is back on`);
+}
+function makeMate() {
+  const type = pick.type, M = A.MATES[type], m = Object.assign({ id: nextId++, type }, pick.refs);
+  const err = A.mateRefsError(type, pick.refs) || A.mateError(type, m.a, m.b);
+  const again = () => { pick = { type, i: 0, refs: {}, tris: {} }; clearPickMarks(); updToolbar(); };
+  if (err) { toast(err, true); return again(); }
+  const sa = byId(m.a.comp).pose, sb = byId(m.b.comp).pose;
+  if (type === 'distance' || type === 'angle') {
+    const v = A.measure(type, sa, m.a, sb, m.b);
+    m.value = type === 'angle' ? Math.round(v) : Math.round(v * 100) / 100;
+  }
+  if (type === 'limitDistance' || type === 'limitAngle') { const v = A.measure(type, sa, m.a, sb, m.b); m.min = 0; m.max = Math.round(v * 100) / 100; }
+  if (type === 'gear') m.value = m.a.r && m.b.r ? +(m.a.r / m.b.r).toFixed(4) : 1;
+  if (type === 'rack') m.value = +(2 * Math.PI * (m.a.r || 10)).toFixed(3);
+  if (type === 'screw') m.value = A.pitchFor(2 * (m.b.r || m.a.r || 5));
+  if (type === 'path') {
+    const loop = pathOf(parts.get(refPart(m.a)), pick.tris.a);
+    if (!loop) { toast('That face has no outline to follow. Pick another.', true); return again(); }
+    m.path = loop; m.loop = true;
+  }
+  if (A.ROTARY.has(type)) setRef(m);
+  pushUndo(); mates.push(m); selMate = m.id; again();
+  solveNow(true, `${M.label} mate added`);
+}
+function markPick(c, tris, inner) {
+  const sc = inner != null ? subComp(c, inner) : null, pt = parts.get(sc ? sc.part : c.part), P = pt.soup, pos = new Float32Array(tris.length * 9);
+  tris.forEach((t, k) => pos.set(P.subarray(t * 9, t * 9 + 9), k * 9));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mk = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: T.pick, transparent: true, opacity: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthTest: true }));
+  const r = roots.get(c.id), host = sc ? r.children.find(g => g.userData.inner === sc.id) || r : r;
+  mk.userData.comp = c.id; host.add(mk); pickMarks.push(mk); requestRender();
+}
+function clearPickMarks() { for (const mk of pickMarks) { mk.parent && mk.parent.remove(mk); mk.geometry.dispose(); } pickMarks = []; requestRender(); }
+function updToolbar() {
+  const tb = $('#toolbar');
+  if (!pick) { tb.hidden = true; return; }
+  if (pick.type === 'mirrorPlane') tb.innerHTML = `<b>Mirror</b><span>Pick a flat face on any component: ${esc(compName(byId(pick.seed)) || '')} is mirrored in its plane.</span><span class="k">Esc cancels</span>`;
+  else if (pick.type === 'fit' || pick.type === 'stack') { const [t, s] = fitsUI.prompt(pick); tb.innerHTML = `<b>${t}</b><span>${s}</span><span class="k">Esc cancels</span>`; }
+  else if (pick.type === 'fastener') {
+    tb.innerHTML = `<b>Smart fasteners</b><span>Click a hole. The bolt goes in from your side, with washers and a nut sized to the hole and the stack it goes through. A tapped hole gets a cap screw.</span><label><input type="checkbox" id="fastAll"${pick.all ? ' checked' : ''}> every matching hole on that part (A)</label><span class="k">Esc cancels</span>`;
+    tb.querySelector('#fastAll').onchange = e => { pick.all = e.target.checked; };
+  } else {
+    const M = A.MATES[pick.type], n = M.picks.length;
+    tb.innerHTML = `<b>${pick.again ? 'Pick again: ' : ''}${M.label} mate${n > 2 ? ` · ${pick.i + 1} of ${n}` : ''}</b><span>Pick ${PROMPTS[pick.type][pick.i]}.</span><span class="k">Esc cancels</span>`;
+  }
+  tb.hidden = false;
+}
+// what a mate holds on to: a square on a face, a line along an axis
+const glyphs = new THREE.Group(); scene.add(glyphs);
+function updGlyphs() {
+  glyphs.children.forEach(o => { o.geometry.dispose(); }); glyphs.clear();
+  const m = mates.find(x => x.id === selMate); if (!m) return requestRender();
+  for (const [, r] of A.refsOfMate(m)) {
+    const fr = refFrame(r), pt = fr && fr.pt; if (!pt || !pt.bbox) continue; const c = { pose: fr.pose };
+    const size = Math.max(4, Math.min(40, 0.3 * Math.hypot(...A.sub(pt.bbox.hi, pt.bbox.lo))));
+    const p = new THREE.Vector3(...A.toWorld(c.pose, r.p)), n = new THREE.Vector3(...A.dirWorld(c.pose, r.n)).normalize();
+    if (r.type === 'axis') {
+      const g = new THREE.BufferGeometry().setFromPoints([p.clone().addScaledVector(n, -size * 1.5), p.clone().addScaledVector(n, size * 1.5)]);
+      glyphs.add(new THREE.Line(g, new THREE.LineDashedMaterial({ color: T.pick, dashSize: 3, gapSize: 2, depthTest: false })).computeLineDistances());
+    } else {
+      const g = new THREE.PlaneGeometry(size, size); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: T.pick, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthTest: false }));
+      mesh.position.copy(p).addScaledVector(n, 0.05); mesh.quaternion.copy(q); glyphs.add(mesh);
+      const arrow = new THREE.BufferGeometry().setFromPoints([p, p.clone().addScaledVector(n, size * 0.6)]);
+      glyphs.add(new THREE.Line(arrow, new THREE.LineBasicMaterial({ color: T.pick, depthTest: false })));
+    }
+  }
+  glyphs.renderOrder = 5; requestRender();
+}
+
+/* =================== solving =================== */
+// vertices of a part in its own frame, for cam mates
+const ptsCache = new Map();
+function pointsOf(compId) {
+  const s = String(compId), [cid, iid] = s.includes('/') ? s.split('/') : [compId, null];
+  const c = byId(cid), sc = c && iid != null ? subComp(c, iid) : null, key = sc ? sc.part : c && c.part, pt = key && parts.get(key); if (!pt || !pt.soup) return [];
+  const k = key + '#' + pt.ver; if (ptsCache.has(k)) return ptsCache.get(k);
+  const seen = new Set(), out = [], P = pt.soup;
+  for (let i = 0; i < P.length; i += 3) { const s = `${Math.round(P[i] * 1e3)},${Math.round(P[i + 1] * 1e3)},${Math.round(P[i + 2] * 1e3)}`; if (!seen.has(s)) { seen.add(s); out.push([P[i], P[i + 1], P[i + 2]]); } }
+  ptsCache.set(k, out); return out;
+}
+// A pattern in a part's holes (kind 'holes'): the seed is concentric (pa.mate) to a hole of the host component; a copy
+// goes in every other hole of that size and direction, found again on the host's mesh whenever the host changes.
+const patHoles = new Map(); // pattern id -> the host's holes its copies sit in, in order
+const sameAxis = (r, s) => Math.hypot(...A.sub(r.p, s.p)) < 1e-3 && Math.abs(A.dot(A.unit(r.n), A.unit(s.n))) > 0.999;
+function holesFor(pa) {
+  const host = byId(pa.host), pt = host && parts.get(host.part); if (!pt || pt.status !== 'ready' || !pt.soup) return null;
+  const m = mates.find(x => x.id === pa.mate), ref = m ? (m.a.comp === pa.host ? m.a : m.b.comp === pa.host ? m.b : null) : null, hole = ref || pa.hole;
+  if (!hole) return null;
+  const key = hole.p.join(',') + '|' + hole.n.join(',') + '|' + (hole.r || 0); pt.holeCache = pt.holeCache || {};
+  if (!pt.holeCache[key]) pt.holeCache[key] = A.orderHoles(A.matchingHoles(pt.soup, pt.adj || (pt.adj = A.adjacency(pt.soup)), { p: hole.p, n: hole.n, r: hole.r || 0 }));
+  return { hole, holes: pt.holeCache[key] };
+}
+// where a pattern's copies go, given a pose for any component id
+function patPoses(pa, poseOf) {
+  const seed = poseOf(pa.seed); if (!seed) return null;
+  if (pa.kind !== 'holes') return A.patternPoses(seed, pa);
+  const H = holesFor(pa), hp = poseOf(pa.host); if (!H || !hp) return null;
+  patHoles.set(pa.id, H.holes);
+  return A.holeCopyPoses(seed, hp, H.hole, H.holes);
+}
+// pattern copies follow their seed; a pattern in holes has as many copies as there are holes
+function syncPatterns() {
+  for (const pa of pats) {
+    const seed = byId(pa.seed); if (!seed) continue;
+    const ps = patPoses(pa, id => { const c = byId(id); return c && c.pose; }); if (!ps) continue;
+    if (pa.kind === 'holes') {
+      const mine = comps.filter(c => c.pat === pa.id);
+      if (mine.some(c => c.k >= ps.length)) comps = comps.filter(c => c.pat !== pa.id || c.k < ps.length);
+      for (let k = 0; k < ps.length; k++) if (!mine.some(c => c.k === k)) comps.push({ id: nextId++, part: seed.part, inst: nextInst(seed.part), pose: ps[k], pat: pa.id, k });
+    }
+    for (const c of comps) if (c.pat === pa.id && ps[c.k]) c.pose = { p: ps[c.k].p.map(v => +v.toFixed(6)), q: A.qnorm(ps[c.k].q).map(v => +v.toFixed(9)) };
+  }
+}
+const solveComps = () => comps.filter(c => !c.suppressed).map(c => ({ id: c.id, part: c.part, pose: c.pose, grounded: !!c.grounded || !!c.pat, flex: isFlex(c), flexPoses: c.flexPoses }));
+// the frame and part a mate reference is on: a component, or one part of a flexible sub-assembly
+function refFrame(r) {
+  const c = byId(r.comp); if (!c) return null;
+  if (r.inner != null && isFlex(c)) { const sc = subComp(c, r.inner); return sc ? { pose: A.poseMul(c.pose, innerPose(c, r.inner)), pt: parts.get(sc.part) } : null; }
+  return { pose: c.pose, pt: parts.get(c.part) };
+}
+// solve with flexible sub-assemblies opened up into their parts; res.back has the poses for the assembly
+function solveExpanded(mts) {
+  const x = A.flexExpand(solveComps(), mts, subOf), res = A.solve(x.comps, x.mates, { points: pointsOf });
+  res.back = res.ok ? A.flexBack(x, res.poses) : null; return res;
+}
+const roundPose = s => ({ p: s.p.map(v => +v.toFixed(6)), q: A.qnorm(s.q).map(v => +v.toFixed(9)) });
+// a name for any component the solver reports, the parts of flexible sub-assemblies too
+function nameOf(id) {
+  const s = String(id);
+  if (s.includes('/')) { const [cid, iid] = s.split('/'), c = byId(cid), sc = c && subComp(c, iid); return c ? `${compName(c)} › ${sc ? partName(sc.part) : '?'}` : '?'; }
+  const c = byId(id); return c ? compName(c) : '?';
+}
+function solveNow(record = true, said) {
+  if (window.PlanformParams) window.PlanformParams.driveMates(mates); // mate values bound to parameter tables
+  const ready = comps.filter(c => { const pt = parts.get(c.part); return !c.suppressed && pt && pt.status === 'ready'; }), ok1 = id => ready.some(c => c.id === id);
+  // a mate on one part of a sub-assembly holds only while that sub-assembly is flexible
+  const usable = mates.filter(m => A.refsOfMate(m).every(([, r]) => ok1(r.comp) && (r.inner == null || isFlex(byId(r.comp)))));
+  let res;
+  for (let pass = 0; pass < 2; pass++) {
+    syncPatterns();
+    res = solveExpanded(usable);
+    if (res.ok) for (const c of comps) {
+      const s = res.back.poses.get(c.id); if (s && !c.pat) c.pose = roundPose(s);
+      const fp = res.back.flexPoses.get(c.id); if (fp) c.flexPoses = Object.fromEntries(Object.entries(fp).map(([k, v]) => [k, roundPose(v)]));
+    }
+    syncPatterns();
+    if (!res.ok || !pats.length || !usable.some(m => A.refsOfMate(m).some(([, r]) => byId(r.comp) && byId(r.comp).pat))) break;
+  }
+  // a screw is measured afresh too, so a new pitch or hand moves nothing by itself
+  if (res.ok) for (const m of mates) if (m.type === 'screw' && !m.off && !m.lost) setRef(m); else if (m.type === 'gear' || m.type === 'rack') { const a = byId(m.a.comp), b = byId(m.b.comp); if (a && b) m.ref = A.refState(m, a.pose, b.pose); }
+  lastSolve = res;
+  refresh(true);
+  if (said) toast(res.ok ? `${said}. ${A.describe(res, nameOf).text}` : `${said}, but it cannot hold with the others. Change or suppress one.`, !res.ok);
+  return res;
+}
+function solveText() {
+  if (!comps.length) return { level: '', text: 'Insert parts to start.' };
+  if (!lastSolve) return { level: '', text: 'Not solved yet.' };
+  const lost = mates.filter(m => m.lost);
+  if (lost.length) return { level: 'err', text: `${lost.map(mateLabel).slice(0, 3).join(', ')}${lost.length > 3 ? ` and ${lost.length - 3} more` : ''}: a face is gone. Pick it again in the list.`, lost: true };
+  const d = A.describe(lastSolve, nameOf, id => mateLabel(mates.find(m => m.id === id)) || String(id));
+  return d;
+}
+function mateLabel(m) { return m ? `${A.MATES[m.type].label} ${mates.indexOf(m) + 1}` : ''; }
+
+/* =================== components =================== */
+function openInsert(tab = 'parts') {
+  const list = registry().filter(d => d.kind === 'part').sort((a, b) => b.modified - a.modified);
+  $('#plist').innerHTML = list.length ? list.map(d => `<button data-part="${esc(d.id)}"><span>${esc(d.name)}</span><small>${comps.filter(c => baseOf(c.part) === d.id).length ? comps.filter(c => baseOf(c.part) === d.id).length + ' in this assembly' : ''}</small></button>`).join('')
+    : `<p class="empty">${DOC ? 'There are no parts in this workspace yet. Make one with New Part, then come back here.' : 'Open the assembly from the Planform workspace (planform.html) to insert its parts.'}</p>`;
+  const asms = registry().filter(d => d.kind === 'assembly' && d.id !== DOC && !contains(d.id, DOC)).sort((a, b) => b.modified - a.modified);
+  $('#alist').innerHTML = asms.length ? asms.map(d => { const n = (read(ASM_KEY(d.id), {}).comps || []).length; return `<button data-part="asm:${esc(d.id)}"><span>${esc(d.name)}</span><small>${n} component${n === 1 ? '' : 's'}</small></button>`; }).join('')
+    : '<p class="empty">No other assemblies in this workspace. (An assembly that holds this one cannot go inside it.)</p>';
+  hwForm(); showTab(tab);
+  openModal('#mInsert');
+}
+// does assembly `id` hold assembly `target`, at any depth?
+function contains(id, target, seen = new Set()) {
+  if (!target || seen.has(id)) return false; seen.add(id);
+  return (read(ASM_KEY(id), {}).comps || []).some(c => isSub(c.part) && (c.part.slice(4) === target || contains(c.part.slice(4), target, seen)));
+}
+function showTab(tab) {
+  document.querySelectorAll('#mInsert [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  document.querySelectorAll('#mInsert [data-pane]').forEach(p => p.hidden = p.dataset.pane !== tab);
+}
+document.querySelectorAll('#mInsert [data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('#mInsert').addEventListener('click', e => { const b = e.target.closest('[data-part]'); if (b) { closeModal('#mInsert'); insertPart(b.dataset.part); } });
+// the hardware form: type → standard → size → length
+const hwSel = { type: 'hexBolt' };
+function hwForm(changed) {
+  const cat = HW.catalog(), T = cat.find(x => x.type === hwSel.type) || cat[0];
+  if (!changed || changed === 'type') Object.assign(hwSel, T.defaults, { type: T.type });
+  const opt = (v, s) => `<option${String(v) === String(s) ? ' selected' : ''}>${esc(v)}</option>`;
+  $('#hwType').innerHTML = cat.map(x => `<option value="${x.type}"${x.type === T.type ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
+  $('#hwStd').innerHTML = T.standards.map(s => opt(s, hwSel.std)).join('');
+  $('#hwSize').innerHTML = T.sizes.map(s => opt(s, hwSel.size)).join('');
+  const Ls = HW.lengthsFor(T.type, hwSel.size);
+  $('#hwLenL').hidden = !T.hasLength;
+  if (T.hasLength) { if (!Ls.includes(+hwSel.length)) hwSel.length = Ls.reduce((b, L) => Math.abs(L - hwSel.length) < Math.abs(b - hwSel.length) ? L : b, Ls[0]); $('#hwLen').innerHTML = Ls.map(L => opt(L, hwSel.length)).join(''); }
+  try { const it = HW.make(hwSel); $('#hwInfo').textContent = `${it.name} · steel · ${fmt(it.vol / 1000 * it.density)} g`; $('#bHwInsert').disabled = false; }
+  catch (err) { $('#hwInfo').textContent = err.message; $('#bHwInsert').disabled = true; }
+}
+$('#hwType').onchange = e => { hwSel.type = e.target.value; hwForm('type'); };
+$('#hwStd').onchange = e => { hwSel.std = e.target.value; hwForm('std'); };
+$('#hwSize').onchange = e => { hwSel.size = e.target.value; hwForm('size'); };
+$('#hwLen').onchange = e => { hwSel.length = +e.target.value; hwForm('len'); };
+$('#bHwInsert').onclick = () => { closeModal('#mInsert'); insertPart(HW.keyOf(hwSel)); };
+// every standard part (planform-parts.js): the Standard part dialog and the Ctrl+K quick box put in an 'sp:' component
+const partsUI = window.PlanformPartsUI && window.PlanformParts ? window.PlanformPartsUI.installAsm({ THREE, toast, insert: key => insertPart(key) }) : null;
+if ($('#bStdParts')) $('#bStdParts').onclick = () => { closeModal('#mInsert'); if (partsUI) partsUI.open(); };
+const nextInst = partId => Math.max(0, ...comps.filter(c => c.part === partId).map(c => c.inst || 0)) + 1;
+function insertPart(partId, pose, quiet) {
+  if (!quiet) pushUndo();
+  // place it beside what is already there so nothing starts inside anything else
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3(); for (const [, r] of roots) box.expandByObject(r);
+  const x = box.isEmpty() ? 0 : box.max.x + 30;
+  const c = { id: nextId++, part: partId, inst: nextInst(partId), pose: pose || { p: [x, 0, 0], q: [0, 0, 0, 1] }, grounded: !comps.length };
+  const pt = loadPart(partId);
+  comps.push(c); if (!quiet) sel = c.id;
+  if (!pose) {
+    if (comps.some(o => { const q = parts.get(o.part); return !q || q.status === 'loading'; })) { c.place = true; pendingFit = true; }
+    else if (pt.bbox) c.pose.p = [x - (box.isEmpty() ? 0 : pt.bbox.lo[0]), 0, 0];
+  }
+  if (quiet) return c;
+  build(); solveNow(true);
+  if (!pendingFit) fit();
+  toast(c.grounded ? `${compName(c)} inserted and grounded: it stays put, and the others mate to it.` : `${compName(c)} inserted. Mate it with the tools on the left.`);
+  return c;
+}
+function removeSel() {
+  if (selMate != null) { pushUndo(); mates = mates.filter(m => m.id !== selMate); selMate = null; solveNow(true, 'Mate deleted'); return; }
+  const c = byId(sel); if (!c) return;
+  pushUndo();
+  if (c.pat) { const pa = pats.find(x => x.id === c.pat); pats = pats.filter(x => x !== pa); const k = comps.filter(x => x.pat === c.pat).length; comps = comps.filter(x => x.pat !== c.pat); mates = mates.filter(m => A.refsOfMate(m).every(([, r]) => byId(r.comp))); sel = null; build(); solveNow(true); return toast(`Removed the pattern (${k} cop${k === 1 ? 'y' : 'ies'}). Ctrl+Z brings it back.`); }
+  const gone = new Set([c.id, ...comps.filter(x => pats.some(pa => (pa.seed === c.id || pa.host === c.id) && pa.id === x.pat)).map(x => x.id)]);
+  pats = pats.filter(pa => pa.seed !== c.id && pa.host !== c.id);
+  const touches = m => A.refsOfMate(m).some(([, r]) => gone.has(r.comp));
+  const n = mates.filter(touches).length;
+  comps = comps.filter(x => !gone.has(x.id)); mates = mates.filter(m => !touches(m));
+  study.motors = study.motors.filter(m => !gone.has(m.a.comp) && !gone.has(m.b.comp)); study.drivers = study.drivers.filter(d => mates.some(m => m.id === d.mate) || study.motors.some(m => m.id === d.mate));
+  for (const v of explViews) for (const s of v.steps) s.comps = s.comps.filter(id => !gone.has(id));
+  if (c.grounded && comps.length && !comps.some(x => x.grounded)) comps[0].grounded = true;
+  sel = null; build(); solveNow(true);
+  toast(`Removed ${compName(c)}${n ? ` and its ${n} mate${n > 1 ? 's' : ''}` : ''}. Ctrl+Z brings it back.`);
+}
+
+/* =================== panels =================== */
+const EYE = '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
+function renderTree() {
+  const t = $('#tree');
+  if (!comps.length) { t.innerHTML = '<p class="empty">No components yet.</p>'; return; }
+  t.innerHTML = comps.map(c => {
+    const pt = parts.get(c.part), st = pt ? pt.status : 'loading', pc = lastSolve && lastSolve.perComp || {};
+    const dof = isFlex(c) ? Object.entries(pc).filter(([k]) => k.startsWith(c.id + '/')).reduce((s, [, v]) => s + v, 0) : pc[c.id];
+    const badge = c.suppressed ? 'suppressed' : c.pat ? 'pattern' : c.grounded ? 'grounded' : st === 'missing' ? 'missing' : st === 'empty' ? 'empty' : st === 'loading' ? 'loading…' : st === 'error' ? 'no answer' : dof ? `${dof} dof` : lastSolve ? 'fixed' : '';
+    const col = pt && pt.chunks[0] ? pt.chunks[0].color : 'transparent';
+    return `<div class="row${sel === c.id ? ' sel' : ''}" role="option" aria-selected="${sel === c.id}" data-comp="${c.id}" tabindex="0"><span class="sw" style="background:${esc(col)}"></span><span class="nm">${esc(compName(c))}</span><span class="bd${['missing', 'empty', 'error'].includes(st) ? ' bad' : ''}">${badge}</span><button class="eye${c.hidden ? ' off' : ''}" data-eye="${c.id}" title="${c.hidden ? 'Show' : 'Hide'}" aria-label="${c.hidden ? 'Show' : 'Hide'} ${esc(compName(c))}">${EYE}</button></div>`;
+  }).join('');
+}
+$('#tree').addEventListener('click', e => {
+  const eye = e.target.closest('[data-eye]'); if (eye) { const c = byId(+eye.dataset.eye); c.hidden = !c.hidden; refresh(true); return; }
+  const r = e.target.closest('[data-comp]'); if (r) { sel = +r.dataset.comp; selMate = null; if (pick) leavePick(); refresh(false); }
+});
+$('#tree').addEventListener('keydown', e => { const r = e.target.closest('[data-comp]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sel = +r.dataset.comp; refresh(false); } });
+function renderMates() {
+  const box = $('#mates');
+  if (!mates.length) box.innerHTML = `<p class="empty">${comps.length < 2 ? 'Insert two or more components, then mate them.' : 'No mates yet. Pick a mate tool on the left (1–4), then a face on each of two components.'}</p>`;
+  else box.innerHTML = mates.map(m => {
+    const M = A.MATES[m.type], ca = byId(m.a.comp), cb = byId(m.b.comp);
+    const cls = [selMate === m.id && 'sel', m.off && 'off', m.lost && 'conflicting', lastSolve && lastSolve.redundant.includes(m.id) && 'redundant', lastSolve && lastSolve.conflicting.includes(m.id) && 'conflicting'].filter(Boolean).join(' ');
+    const flipable = ((m.type === 'coincident' || m.type === 'distance') && m.a.type === 'plane' && m.b.type === 'plane') || m.type === 'gear' || m.type === 'rack' || m.type === 'screw';
+    const num = (k, v, lab, step) => { const ex = m.ex && m.ex[k === 'val' ? 'value' : k]; return `<input type="text" inputmode="decimal" value="${esc(ex || String(v))}" data-${k}="${m.id}" aria-label="${lab}" title="${esc(ex ? `${lab}: ${ex} = ${v}` : lab + ' (a number, or a parameter such as =Params.Gap)')}" data-step="${step}">`; };
+    const val = A.LIMITS.has(m.type) ? num('min', m.min ?? 0, 'Least ' + (m.type === 'limitAngle' ? 'angle (°)' : 'distance (mm)'), m.type === 'limitAngle' ? 1 : 0.5) + num('max', m.max ?? 0, 'Most ' + (m.type === 'limitAngle' ? 'angle (°)' : 'distance (mm)'), m.type === 'limitAngle' ? 1 : 0.5)
+      : M.value ? num('val', m.value, `${M.label} (${M.value})`, m.type === 'angle' ? 1 : m.type === 'gear' ? 0.05 : 0.1) : '';
+    return `<div class="mrow ${cls}" data-mate="${m.id}"><div class="mt" data-pickmate="${m.id}" tabindex="0"><b>${esc(mateLabel(m))}</b><span>${esc(ca ? compName(ca) : '?')} ↔ ${esc(cb ? compName(cb) : '?')}</span>${m.lost ? `<button class="mini lost" data-repick="${m.id}">Face not found: pick it again</button>` : ''}</div>
+      <div class="mc">${val}${flipable ? `<button class="mini" data-flip="${m.id}" aria-pressed="${!!m.flip}" title="${m.type === 'gear' ? 'Turn the same way (an internal gear, a belt or chain)' : m.type === 'rack' ? 'Rack moves the other way' : m.type === 'screw' ? 'Left-hand thread' : m.type === 'coincident' ? 'Face to face, or flush side by side' : 'Facing, or on the same side'}">Flip</button>` : ''}<button class="mini" data-off="${m.id}" aria-pressed="${!!m.off}" title="Suppress: keep the mate but ignore it">Off</button><button class="x" data-del="${m.id}" title="Delete" aria-label="Delete ${esc(mateLabel(m))}">×</button></div></div>`;
+  }).join('');
+  const s = solveText(), el = $('#solveMsg');
+  el.textContent = s.text; el.className = 'solve ' + ({ ok: 'ok', under: 'under', warn: 'warn', err: 'err' }[s.level] || '');
+  $('#solveTag').textContent = s.level === 'ok' ? 'FULLY CONSTRAINED' : s.level === 'under' ? `${lastSolve.dof} DOF` : s.level === 'warn' ? 'REDUNDANT' : s.lost ? 'FACE GONE' : s.level === 'err' ? 'CONFLICT' : '';
+}
+$('#mates').addEventListener('click', e => {
+  const b = e.target.closest('button'), pm = e.target.closest('[data-pickmate]');
+  if (b && b.dataset.del) { pushUndo(); mates = mates.filter(m => m.id !== +b.dataset.del); if (selMate === +b.dataset.del) selMate = null; return solveNow(true, 'Mate deleted'); }
+  if (b && b.dataset.repick) { const m = mates.find(x => x.id === +b.dataset.repick); if (m && m.lost) startRepick(m); return; }
+  if (b && b.dataset.flip) { pushUndo(); const m = mates.find(x => x.id === +b.dataset.flip); m.flip = !m.flip; return solveNow(true); }
+  if (b && b.dataset.off) { pushUndo(); const m = mates.find(x => x.id === +b.dataset.off); m.off = !m.off; return solveNow(true, m.off ? 'Mate suppressed' : 'Mate back on'); }
+  if (pm) { selMate = selMate === +pm.dataset.pickmate ? null : +pm.dataset.pickmate; sel = null; refresh(false); }
+});
+$('#mates').addEventListener('change', e => {
+  const t = e.target, k = ['val', 'min', 'max'].find(x => t.dataset[x]); if (!k) return;
+  const m = mates.find(x => x.id === +t.dataset[k]), key = k === 'val' ? 'value' : k, PP = window.PlanformParams;
+  if (PP && PP.isBound(t.value)) { // a parameter table drives it (planform-params.js driveMates)
+    const tmp = { type: m.type, ex: { [key]: t.value.trim() } }, r = PP.driveMates([tmp]);
+    if (r.errors.length) { toast(r.errors[0].error, true); return renderMates(); }
+    pushUndo(); m.ex = Object.assign({}, m.ex, tmp.ex); m[key] = tmp[key]; if (key === 'value' && !configs.active && m.value0 !== undefined) m.value0 = m.value; return solveNow(true);
+  }
+  const v = parseFloat(t.value);
+  if (!isFinite(v)) { toast('Type a number, or a parameter such as =Params.Gap.', true); return renderMates(); }
+  pushUndo(); if (m.ex) delete m.ex[key]; if (k === 'val') { m.value = v; if (!configs.active && m.value0 !== undefined) m.value0 = v; } else m[k] = v;
+  if (A.LIMITS.has(m.type) && m.min > m.max) [m.min, m.max] = [m.max, m.min];
+  solveNow(true);
+});
+$('#mates').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
+if (window.PlanformParams) window.PlanformParams.watch(() => { if (mates.some(m => m.ex && Object.keys(m.ex).length)) solveNow(true, 'Parameters changed'); });
+$('#bSolve').onclick = () => solveNow(true, 'Solved');
+
+function renderProps() {
+  const box = $('#props'), c = byId(sel);
+  if (!c) {
+    const m = mates.find(x => x.id === selMate);
+    if (m) { box.innerHTML = `<div class="prop"><span>Mate</span><output>${esc(mateLabel(m))}</output></div><div class="prop"><span>Between</span><output>${esc(m.a.type)} · ${esc(m.b.type)}</output></div>${m.a.r ? `<div class="prop"><span>Radius</span><output>${fmt(m.a.r)} · ${fmt(m.b.r || 0)} mm</output></div>` : ''}<p class="empty">The faces it holds are marked in orange.</p>`; return; }
+    box.innerHTML = `<p class="empty">${comps.length} component${comps.length === 1 ? '' : 's'}, ${mates.length} mate${mates.length === 1 ? '' : 's'}. Click a component to move it or see its part.</p>`; return;
+  }
+  const pt = parts.get(c.part), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(...c.pose.q), 'XYZ'), dis = c.grounded ? ' disabled' : '';
+  const n = (id, v, lab) => `<input data-f="${id}" value="${fmt(v, 3)}" aria-label="${lab}"${dis}>`;
+  let h = `<div class="prop"><span>Component</span><output>${esc(compName(c))}</output></div>
+    <div class="prop"><span>Part</span><output>${esc(partName(c.part))}</output></div>
+    <p class="sub">Position (mm)</p><div class="trio">${c.pose.p.map((v, i) => n('p' + i, v, 'Position ' + 'XYZ'[i])).join('')}</div>
+    <p class="sub">Rotation (°)</p><div class="trio">${[e.x, e.y, e.z].map((v, i) => n('r' + i, v / D2R, 'Rotation about ' + 'XYZ'[i])).join('')}</div>`;
+  if (pt && pt.status === 'ready') {
+    const mi = massInfo(c.part), mass = mi.mass;
+    h += `<div class="prop"><span>Volume</span><output>${fmt(pt.vol / 1000)} cm³</output></div><div class="prop"><span>Mass (${esc(mi.material)})</span><output>${mass >= 1000 ? fmt(mass / 1000) + ' kg' : fmt(mass) + ' g'}</output></div>`;
+  }
+  const kind = isHw(c.part) ? 'hw' : isSub(c.part) ? 'sub' : 'part';
+  h += `<div class="eacts">${c.pat ? '' : `<button class="btn" id="bGround" aria-pressed="${!!c.grounded}">${c.grounded ? 'Unground' : 'Ground'}</button>`}${kind === 'hw' ? '' : `<button class="btn" id="bOpenPart"${partInfo(c.part) ? '' : ' disabled'}>Open ${kind === 'sub' ? 'assembly' : 'part'}</button>`}${kind === 'part' && DOC && !c.pat ? '<button class="btn" id="bContext" title="Open the part with the rest of this assembly shown round it, where it sits">Edit in context</button>' : ''}${c.pat ? '' : '<button class="btn" id="bPat">Pattern…</button>'}<button class="btn" id="bRemove">Remove${c.pat ? ' pattern' : ''}</button></div>`;
+  if (kind === 'hw') h += `<p class="empty" style="margin-top:6px">Standard part: ${esc(partName(c.part))}.</p>`;
+  if (kind === 'part') { const cl = partConfigs(baseOf(c.part)); if (cl.length) h += `<label class="prop"><span>Configuration</span><select id="pCfg" aria-label="Configuration of the part"><option value="">The part as it is</option>${cl.map(nm => `<option${cfgOf(c.part) === nm ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>`; }
+  if (kind === 'sub') h += `<label class="prop"><span>Flexible</span><input type="checkbox" id="pFlex"${c.flex ? ' checked' : ''} aria-label="Flexible sub-assembly"></label><p class="empty" style="margin-top:6px">${c.flex ? 'Flexible: its own mates move inside it (a hinge, a slide), and you can mate to its parts.' : 'Sub-assembly: one rigid component. Tick Flexible to let its own mates move inside it.'}</p>`;
+  if (c.pat) h += '<p class="empty" style="margin-top:6px">A pattern copy: it follows its seed. Remove takes the whole pattern away.</p>';
+  else if (c.grounded) h += '<p class="empty" style="margin-top:6px">Grounded: fixed in place. The other components mate to it.</p>';
+  box.innerHTML = h;
+}
+$('#props').addEventListener('change', e => {
+  const t = e.target, c = byId(sel); if (!c) return;
+  if (t.id === 'pCfg') { pushUndo(); c.part = t.value ? `${baseOf(c.part)}@${t.value}` : baseOf(c.part); if (!configs.active && c.part0 !== undefined) c.part0 = c.part; resolveWhenLoaded = true; return refresh(true); }
+  if (t.id === 'pFlex') { pushUndo(); if (t.checked) c.flex = true; else { delete c.flex; delete c.flexPoses; } return solveNow(true, t.checked ? `${compName(c)} is flexible` : `${compName(c)} is rigid`); }
+  if (!t.dataset.f) return;
+  const v = parseFloat(t.value); if (!isFinite(v)) { toast('Type a number.', true); return renderProps(); }
+  pushUndo();
+  if (t.dataset.f[0] === 'p') c.pose.p[+t.dataset.f[1]] = v;
+  else { const e0 = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(...c.pose.q), 'XYZ'), a = [e0.x, e0.y, e0.z]; a[+t.dataset.f[1]] = v * D2R; const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(a[0], a[1], a[2], 'XYZ')); c.pose.q = [q.x, q.y, q.z, q.w]; }
+  solveNow(true);
+});
+$('#props').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
+$('#props').addEventListener('click', e => {
+  const c = byId(sel); if (!c) return;
+  if (e.target.id === 'bGround') { pushUndo(); c.grounded = !c.grounded; solveNow(true, c.grounded ? `${compName(c)} grounded` : `${compName(c)} free to move`); }
+  if (e.target.id === 'bRemove') removeSel();
+  if (e.target.id === 'bOpenPart') { try { parent.planform.openDoc(isSub(c.part) ? c.part.slice(4) : baseOf(c.part)); } catch (_) { toast('Open it from the workspace Home tab.', true); } }
+  if (e.target.id === 'bContext') editInContext(c);
+  if (e.target.id === 'bPat') openPattern();
+});
+function updInfo() {
+  $('#info').textContent = `${comps.length} component${comps.length === 1 ? '' : 's'} · ${mates.length} mate${mates.length === 1 ? '' : 's'}`;
+  $('#blank').hidden = comps.length > 0;
+  document.querySelectorAll('[data-mate]').forEach(b => { if (b.classList.contains('tool')) b.setAttribute('aria-pressed', String(!!pick && pick.type === b.dataset.mate)); });
+  $('#tFit').setAttribute('aria-pressed', String(!!pick && pick.type === 'fit')); $('#tStack').setAttribute('aria-pressed', String(!!pick && pick.type === 'stack'));
+  $('#tFasten').setAttribute('aria-pressed', String(!!pick && pick.type === 'fastener'));
+  $('#tMech').setAttribute('aria-pressed', String(!!pick && !!A.MATES[pick.type] && !!A.MATES[pick.type].mech));
+  $('#tMove').setAttribute('aria-pressed', String(!pick && tc.getMode() === 'translate'));
+  $('#tRotate').setAttribute('aria-pressed', String(!pick && tc.getMode() === 'rotate'));
+  $('#bUndo').disabled = !undoStack.length; $('#bRedo').disabled = !redoStack.length;
+}
+function refresh(record = true) { build(); sync(); renderTree(); renderMates(); renderProps(); if (cfgUI) cfgUI.render(); renderExpl(); renderMotion(); updInfo(); updToolbar(); if (record) save(); }
+// configurations: which components and mates are in, mate values and each part's configuration (planform-config.js)
+var cfgUI = null; // var: refresh() may run before this line
+function cfgExtra(c) {
+  const vm = mates.filter(m => A.MATES[m.type] && A.MATES[m.type].value && !A.LIMITS.has(m.type) && m.type !== 'motor');
+  let h = '';
+  if (vm.length) h += '<p class="sub">Mate values</p>' + vm.map(m => `<div class="cf-val"><code>${esc(mateLabel(m))}</code><input data-cfx="mv" data-id="${m.id}" value="${esc(c.mates && c.mates[m.id] != null ? c.mates[m.id] : '')}" placeholder="${esc(fmt(m.value0 !== undefined ? m.value0 : m.value || 0))}" aria-label="${esc(mateLabel(m))} in ${esc(c.name)}"><span class="smsg">${esc(A.MATES[m.type].value)}</span></div>`).join('');
+  const pc = comps.filter(o => o.pat == null && plainPart(o.part) && partConfigs(baseOf(o.part)).length);
+  if (pc.length) h += '<p class="sub">Part configurations</p>' + pc.map(o => {
+    const cur = c.parts && Object.prototype.hasOwnProperty.call(c.parts, o.id) ? c.parts[o.id] : null;
+    return `<div class="cf-val"><code>${esc(partName(baseOf(o.part)))}</code><select data-cfx="pc" data-id="${o.id}" aria-label="Configuration of ${esc(compName(o))} in ${esc(c.name)}"><option value="__"${cur == null ? ' selected' : ''}>As modelled</option><option value=""${cur === '' ? ' selected' : ''}>The part as it is</option>${partConfigs(baseOf(o.part)).map(nm => `<option${cur === nm ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select><span></span></div>`;
+  }).join('');
+  return h;
+}
+function cfgExtraChange(t, c) {
+  const id = t.dataset.id;
+  if (t.dataset.cfx === 'mv') { c.mates = c.mates || {}; const v = parseFloat(t.value); if (t.value.trim() === '' || !isFinite(v)) delete c.mates[id]; else c.mates[id] = String(v); }
+  if (t.dataset.cfx === 'pc') { c.parts = c.parts || {}; if (t.value === '__') delete c.parts[id]; else c.parts[id] = t.value; }
+}
+if (C) cfgUI = C.installUI({ box: $('#configs'), esc, fmt, noun: 'assembly', get: () => configs, set: v => { configs = v; }, pushUndo, toast,
+  refresh: () => { resolveWhenLoaded = true; build(); if ([...parts.values()].every(p => p.status !== 'loading')) { resolveWhenLoaded = false; solveNow(true); } else refresh(true); },
+  download: (blob, name) => downloadBlob(blob, name), name: () => (registry().find(x => x.id === DOC) || {}).name || 'Assembly',
+  items: () => C.asmItems(comps, mates, compName, m => mateLabel(m)), apply: (cs, c) => C.asmApply(comps, mates, cs, c, pats), capture: c => C.asmCapture(comps, mates, c),
+  extra: cfgExtra, extraChange: cfgExtraChange });
+
+/* =================== interference and parts list =================== */
+function worldItems() {
+  const out = [];
+  for (const c of comps) { const pt = parts.get(c.part); if (gone(c) || !pt || pt.status !== 'ready') continue; out.push({ id: c.id, P: worldSoup(c), vol: pt.vol }); }
+  return out;
+}
+/* The interference and clearance report: the components ticked (one: it against all the others), pairs that overlap
+   with the volume they share, drawn solid red inside see-through parts; touching faces if asked; pairs closer than a
+   minimum gap, with a line across the gap. Fasteners in their own holes are left out unless asked (seatItems). */
+let ifTab = 'interf', ifIds = null, ifLast = [];
+const holeKey = (host, p) => `${host}:${p.map(v => Math.round(v * 100) / 100).join(',')}`;
+// which hole each component sits in: its concentric mates, and the hole a hole-pattern copy went in
+function seatItems() {
+  const seats = new Map(comps.map(c => [c.id, []])), put = (id, k) => { const s = seats.get(id); if (s) s.push(k); };
+  for (const m of mates) if (m.type === 'concentric' && !m.off) { put(m.a.comp, holeKey(m.b.comp, m.b.p)); put(m.b.comp, holeKey(m.a.comp, m.a.p)); }
+  for (const pa of pats) if (pa.kind === 'holes') { const hs = patHoles.get(pa.id) || []; for (const c of comps) if (c.pat === pa.id && hs[c.k]) put(c.id, holeKey(pa.host, hs[c.k].p)); }
+  return comps.map(c => ({ id: c.id, hw: isHw(c.part), seats: seats.get(c.id) }));
+}
+function clearMarks() { for (const o of marks.children) { o.geometry.dispose(); o.material.dispose(); } marks.clear(); clash = new Set(); sync(); }
+function renderIfComps() {
+  const list = comps.filter(c => !gone(c));
+  $('#interfComps').innerHTML = list.length ? list.map(c => `<label title="${esc(compName(c))}"><input type="checkbox" data-ic="${c.id}"${!ifIds || ifIds.has(c.id) ? ' checked' : ''}> ${esc(compName(c))}</label>`).join('') : '<span class="empty">No components.</span>';
+}
+function setIfTab(t) {
+  ifTab = t;
+  document.querySelectorAll('#mInterf [data-itab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.itab === t)));
+  document.querySelectorAll('#mInterf [data-ifor]').forEach(l => l.hidden = l.dataset.ifor !== t);
+}
+// run a check: { tab, ids (to tick; all when left out), touching, skipHw, gap }; marks the view and returns the rows
+function runCheck(o = {}) {
+  clearMarks();
+  const tab = o.tab || 'interf', all = worldItems(), pick = o.ids ? new Set([...o.ids].map(Number)) : new Set(all.map(it => it.id));
+  const focus = pick.size === 1 ? pick : null, items = focus ? all : all.filter(it => pick.has(it.id));
+  if (items.length < 2) return { rows: [], why: comps.length < 2 ? 'Insert two or more components to check them against each other.' : 'Tick two or more components, or one to check it against all the others.' };
+  const skip = o.skipHw !== false ? A.seatedPairs(seatItems()) : null, t0 = performance.now();
+  let rows;
+  if (tab === 'clear') {
+    const gap = o.gap ?? 2;
+    rows = A.clearance(items, gap, { skip, focus });
+    rows.forEach((r, i) => {
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...r.pa), new THREE.Vector3(...r.pb)]);
+      const ln = new THREE.Line(g, new THREE.LineBasicMaterial({ color: T.clash, depthTest: false })); ln.renderOrder = 6; ln.userData.row = i; marks.add(ln);
+      for (const p of [r.pa, r.pb]) { const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.4, gap * 0.08), 12, 8), new THREE.MeshBasicMaterial({ color: T.clash, depthTest: false })); dot.position.set(...p); dot.renderOrder = 6; dot.userData.row = i; marks.add(dot); }
+    });
+  } else {
+    rows = A.interference(items, { res: 120, touching: !!o.touching, skip, focus, cells: true });
+    rows.forEach((r, i) => {
+      if (!r.cells || !r.cells.cells.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.cellBoxes(r.cells), 3)); g.computeVertexNormals();
+      const mk = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: T.clash })); mk.userData.row = i; marks.add(mk);
+      delete r.cells;
+    });
+  }
+  clash = new Set(rows.flatMap(r => [r.a, r.b])); sync();
+  return { rows, tab, ms: performance.now() - t0, n: items.length, focus: focus ? [...focus][0] : null };
+}
+function checkInterference(tab) { if (tab) ifTab = tab; renderIfComps(); setIfTab(ifTab); openModal('#mInterf'); runIfNow(); }
+function runIfNow() {
+  const boxes = [...document.querySelectorAll('#interfComps [data-ic]')];
+  ifIds = new Set(boxes.filter(b => b.checked).map(b => +b.dataset.ic)); if (ifIds.size === boxes.length) ifIds = null;
+  const gap = parseFloat($('#ifGap').value);
+  if (ifTab === 'clear' && !(gap > 0)) return toast('Give the least gap the parts should have, in mm.', true);
+  const r = runCheck({ tab: ifTab, ids: ifIds || boxes.map(b => +b.dataset.ic), touching: $('#ifTouch').checked, skipHw: $('#ifSkipHw').checked, gap });
+  ifLast = r.rows;
+  const nm = id => esc(compName(byId(id))), vol = v => fmt(v, v < 10 ? 3 : 1), skipped = $('#ifSkipHw').checked ? ' Fasteners in their own holes are skipped.' : '';
+  const scope = r.focus != null ? `${nm(r.focus)} against the other components` : `${r.n} components`;
+  let h;
+  if (r.why) h = `<p class="hint">${esc(r.why)}</p>`;
+  else if (r.tab === 'clear') h = r.rows.length
+    ? `<p class="hint">${r.rows.length} pair${r.rows.length > 1 ? 's are' : ' is'} closer than ${fmt(gap)} mm (${scope}). The gaps are drawn in red. Click a row to go to it.${skipped}</p><div class="tbl"><table><thead><tr><th>Component</th><th>To</th><th class="n">Gap (mm)</th></tr></thead><tbody>${r.rows.map((x, i) => `<tr class="clickable" data-row="${i}"><td>${nm(x.a)}</td><td>${nm(x.b)}</td><td class="n">${x.gap < 1e-6 ? 'touching or overlapping' : fmt(x.gap, 3)}</td></tr>`).join('')}</tbody></table></div>`
+    : `<p class="hint">Clear: every pair of the ${scope} is at least ${fmt(gap)} mm apart.${skipped} (${Math.round(r.ms)} ms)</p>`;
+  else {
+    const ov = r.rows.filter(x => x.kind === 'interference').length, tc = r.rows.length - ov;
+    h = r.rows.length
+      ? `<p class="hint">${ov ? `${ov} pair${ov > 1 ? 's' : ''} overlap: the shared volume is drawn solid red inside the see-through parts.` : 'Nothing overlaps.'}${tc ? ` ${tc} pair${tc > 1 ? 's' : ''} only touch.` : ''} Click a row to go to it.${skipped}</p><div class="tbl"><table><thead><tr><th>Component</th><th>With</th><th>Found</th><th class="n">Overlap (mm³)</th></tr></thead><tbody>${r.rows.map((x, i) => `<tr class="clickable" data-row="${i}"><td>${nm(x.a)}</td><td>${nm(x.b)}</td><td>${x.kind === 'touching' ? 'touching' : 'overlap'}</td><td class="n">${x.kind === 'touching' ? '–' : vol(x.vol)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<p class="hint">No interference among the ${scope}.${$('#ifTouch').checked ? ' No faces touch either.' : ' Faces that only touch, like a pin in its hole, do not count.'}${skipped} (${Math.round(r.ms)} ms)</p>`;
+  }
+  $('#interfOut').innerHTML = h;
+}
+$('#bIfRun').onclick = runIfNow;
+document.querySelectorAll('#mInterf [data-itab]').forEach(b => b.onclick = () => { setIfTab(b.dataset.itab); runIfNow(); });
+document.querySelectorAll('#mInterf [data-ipick]').forEach(b => b.onclick = () => {
+  const how = b.dataset.ipick;
+  if (how === 'sel' && byId(sel) == null) return toast('Select a component first (close this, click one in the view or the list).', true);
+  document.querySelectorAll('#interfComps [data-ic]').forEach(x => { x.checked = how === 'all' || (how === 'sel' && String(x.dataset.ic) === String(sel)); });
+});
+$('#ifGap').addEventListener('keydown', e => { if (e.key === 'Enter') runIfNow(); });
+// a row: select its first component and look at what was found
+$('#interfOut').addEventListener('click', e => {
+  const tr = e.target.closest('[data-row]'); if (!tr) return;
+  const r = ifLast[+tr.dataset.row]; if (!r) return;
+  sel = r.a; closeModal('#mInterf'); refresh(false);
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3(); for (const o of marks.children) if (o.userData.row === +tr.dataset.row) box.expandByObject(o);
+  if (box.isEmpty()) for (const id of [r.a, r.b]) { const g = roots.get(id); if (g) box.expandByObject(g); }
+  if (!box.isEmpty()) fitBox(box, 2.5);
+});
+$('#bClearMarks').onclick = () => { clearMarks(); closeModal('#mInterf'); };
+// a component's triangles in its own frame (a flexible sub-assembly with its parts where they are now), and in the world
+function localSoup(c, fp) {
+  const pt = parts.get(c.part); if (isOpp(c)) return handOf(pt, c).soup; if (!isFlex(c)) return pt.soup;
+  const list = []; let n = 0;
+  for (const sc of pt.subComps) { const ip = parts.get(sc.part); if (!ip || !ip.soup) continue; const P = A.transformSoup(ip.soup, (fp && fp[sc.id]) || innerPose(c, sc.id)); list.push(P); n += P.length; }
+  const out = new Float32Array(n); let o = 0; for (const P of list) { out.set(P, o); o += P.length; } return out;
+}
+const worldSoup = (c, pose = c.pose, fp) => A.transformSoup(localSoup(c, fp), pose);
+/* Costs, when asked for: each part's own page works out its price (planform-dfm.js), a few pages at a time, so it is the
+   one shown in the part. Bought standard parts have none until one is typed; those are kept for every assembly. */
+const BOUGHT = 'planform-bought', prices = new Map(), priceQ = []; let costOn = false, pricing = 0;
+const costKey = id => { const k = PART_KEY(baseOf(id)); return meshKey(id) + '|' + hashStr([k + '-mat', k + '-dfm', 'planform-shop'].map(x => localStorage.getItem(x) || '').join('\u0000')); };
+function askPrice(id) { const k = costKey(id); if (prices.has(k)) return prices.get(k); prices.set(k, { wait: true }); priceQ.push([id, k]); pumpPrices(); return prices.get(k); }
+function pumpPrices() {
+  while (pricing < LOAD_AT_ONCE && priceQ.length) {
+    const [id, k] = priceQ.shift(), reqId = 'p' + (++reqSeq), f = document.createElement('iframe'); let timer = 0; pricing++;
+    const done = r => { clearTimeout(timer); waiting.delete(reqId); f.remove(); pricing--; prices.set(k, r); if (!$('#mBom').hidden) showBom(); pumpPrices(); };
+    waiting.set(reqId, d => done(d.price || { none: 'No price.' })); timer = setTimeout(() => done({ none: 'The part did not answer.' }), 30000);
+    f.title = 'price ' + id; f.tabIndex = -1; f.addEventListener('load', () => { try { f.contentWindow.postMessage({ type: 'planform:price', reqId }, location.origin); } catch (_) {} });
+    f.src = `planform-3d.html?doc=${encodeURIComponent(baseOf(id))}&embed=1${cfgOf(id) ? '&cfg=' + encodeURIComponent(cfgOf(id)) : ''}`; $('#hosts').appendChild(f);
+  }
+}
+// { cost: ₹ each or null, costNote, wait, costPart: some of it has no price }
+function costOf(id, deep = 0) {
+  if (isHw(id)) { const v = +read(BOUGHT, {})[id]; return v > 0 ? { cost: v, costNote: 'Your price' } : { cost: null, costNote: 'Bought: no price typed' }; }
+  if (isSub(id)) {
+    const L = ((parts.get(id) || {}).subComps || (read(ASM_KEY(id.slice(4)), {}) || {}).comps || []).filter(c => !c.suppressed).map(c => deep > 8 ? { cost: null } : costOf(c.part, deep + 1)), got = L.filter(x => x.cost != null), short = L.some(x => x.cost == null || x.costPart);
+    return { cost: got.length ? got.reduce((s, x) => s + x.cost, 0) : null, costPart: short, wait: L.some(x => x.wait), costNote: short ? 'Some of its parts have no price' : 'Sum of its parts' };
+  }
+  if (!partInfo(id)) return { cost: null, costNote: 'Missing part' };
+  const p = askPrice(id); return p.wait ? { cost: null, wait: true } : p.none ? { cost: null, costNote: p.none } : { cost: p.unit, costNote: `${p.by}, ${p.qty} at a time` };
+}
+function bomData() {
+  const info = {};
+  for (const c of comps) {
+    if (info[c.part]) continue;
+    const pt = parts.get(c.part), mi = massInfo(c.part);
+    info[c.part] = { name: partName(c.part), vol: pt && pt.status === 'ready' ? pt.vol : 0, density: mi.density, material: mi.material, mass: mi.mass, designation: mi.designation || '' };
+    if (costOn) Object.assign(info[c.part], costOf(c.part));
+  }
+  return A.bom(comps, info);
+}
+function showBom() {
+  if (!comps.length) return toast('Insert parts first: the parts list counts the components.', true);
+  const b = bomData(), m = g => g >= 1000 ? `${fmt(g / 1000, 3)} kg` : `${fmt(g)} g`, rs = v => window.PlanformCost.inr(v), typing = document.activeElement && document.activeElement.dataset.buy, half = typing && document.activeElement.value;
+  const price = r => isHw(r.part) ? `<input type="number" min="0" step="0.01" data-buy="${esc(r.part)}" aria-label="Price each of ${esc(r.name)}, ₹" value="${r.unitCost ?? ''}" placeholder="type ₹" style="width:6em">` : r.unitCost == null ? `<span title="${esc(r.costNote)}">${costOf(r.part).wait ? '…' : '–'}</span>` : `<span title="${esc(r.costNote)}">${rs(r.unitCost)}</span>`;
+  const C = b.priced, waits = C && b.rows.some(r => costOf(r.part).wait);
+  $('#bomOut').innerHTML = `<div class="tbl"><table><thead><tr><th class="n">Item</th><th>Part</th><th>Designation</th><th class="n">Qty</th><th>Material</th><th class="n">Unit mass</th><th class="n">Total mass</th>${C ? '<th class="n">Cost each</th><th class="n">Total cost</th>' : ''}</tr></thead><tbody>${b.rows.map(r => `<tr><td class="n">${r.item}</td><td>${esc(r.name)}</td><td>${esc(r.designation || '')}</td><td class="n">${r.qty}</td><td>${esc(r.material)}</td><td class="n">${m(r.unitMass)}</td><td class="n">${m(r.totalMass)}</td>${C ? `<td class="n">${price(r)}</td><td class="n">${r.totalCost == null ? '–' : rs(r.totalCost)}</td>` : ''}</tr>`).join('')}</tbody><tfoot><tr><td></td><td>Total</td><td></td><td class="n">${b.qty}</td><td></td><td></td><td class="n">${m(b.mass)}</td>${C ? `<td></td><td class="n">${rs(b.cost)}</td>` : ''}</tr></tfoot></table></div>`
+    + (C ? `<p class="hint" role="status">${waits ? 'Working out the prices…' : b.unpriced ? `${b.unpriced} item${b.unpriced > 1 ? 's have' : ' has'} no full price yet, so the total is low. Type what you pay for bought parts.` : 'Every item has a price.'} Each part is priced at the quantity set in it, from typical shop rates, without GST or assembly work. Not a quote.</p>` : '');
+  $('#bCost').textContent = costOn ? 'Hide cost' : 'Add cost';
+  if (typing) { const el = [...$('#bomOut').querySelectorAll('[data-buy]')].find(x => x.dataset.buy === typing); if (el) { el.focus(); if (half) el.value = half; } }
+  if ($('#mBom').hidden) openModal('#mBom');
+}
+function exportCsv() {
+  const name = (DOC && (registry().find(d => d.id === DOC) || {}).name) || 'Assembly';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([A.bomCSV(bomData())], { type: 'text/csv' }));
+  a.download = name.replace(/[\\/:*?"<>|]+/g, '_') + ' parts list.csv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(`Saved ${a.download}.`);
+}
+$('#bCsv').onclick = exportCsv;
+$('#bCost').onclick = () => { costOn = !costOn; showBom(); };
+$('#bomOut').addEventListener('change', e => { const k = e.target.dataset.buy; if (!k) return; const all = read(BOUGHT, {}), v = +e.target.value; if (v > 0) all[k] = v; else delete all[k]; localStorage.setItem(BOUGHT, JSON.stringify(all)); showBom(); });
+
+/* =================== smart fasteners =================== */
+// a hole: a bolt from your side through every part it holds, with a washer each side and a nut; a tapped hole: a cap screw
+function fastenAt(h, all = pick && pick.all) {
+  const { c, f, ref } = refAt(h);
+  if (f.type !== 'axis') return toast('Click the inside of a hole.', true);
+  const holes = [{ f, ref }];
+  if (all) {
+    const pt = parts.get(c.part);
+    for (const g of A.matchingHoles(pt.soup, pt.adj || (pt.adj = A.adjacency(pt.soup)), f))
+      holes.push({ f: g, ref: { comp: c.id, type: 'axis', p: g.p.map(v => +v.toFixed(6)), n: g.n.map(v => +v.toFixed(9)), r: +g.r.toFixed(6) } });
+  }
+  pushUndo();
+  const items = worldItems(); let made = 0, why = '', last = null;
+  for (const hl of holes) { const r = boltHole(c, hl.f, hl.ref, items); if (r.ok) { made++; last = r; } else why = r.why; }
+  if (!made) { undoStack.pop(); toast(why, true); return 0; }
+  build(); solveNow(true);
+  toast(`${made > 1 ? made + ' sets of ' : ''}${last.what}${made > 1 ? '' : ` (grip ${fmt(last.grip)} mm)`} added.`);
+  return made;
+}
+function boltHole(c, f, ref, items) {
+  const fit = S.sizeForHole(2 * f.r, 0.3);
+  if (!fit) return { why: `No metric bolt fits a ${fmt(2 * f.r)} mm hole. Clearance holes for M3–M36 (ISO 273) and tap drills are recognised.` };
+  const hp = A.toWorld(c.pose, f.p); let hn = A.unit(A.dirWorld(c.pose, f.n));
+  if (A.dot(hn, A.sub([cam.position.x, cam.position.y, cam.position.z], hp)) > 0) hn = A.mul(hn, -1); // from your side into the stack
+  const st = A.holeStack(items, { p: hp, n: hn, r: f.r, comp: c.id });
+  if (!st) return { why: 'Could not find the material round that hole.' };
+  const size = fit.size, w = S.WASHER[size], tapped = fit.fit === 'tap';
+  let set, grip;
+  if (tapped) { const own = st.layers.find(l => l.id === c.id); grip = Math.max(0, own.t0 - st.t0); set = HW.fastenerSet(size, grip, { tapped: own.t1 - own.t0 }); }
+  else { grip = st.t1 - st.t0; set = HW.fastenerSet(size, grip); }
+  const E = A.add(hp, A.mul(hn, st.t0)), X = A.add(hp, A.mul(hn, st.t1));
+  const up = A.qFromTo([0, 0, 1], A.mul(hn, -1)), down = A.qFromTo([0, 0, 1], hn);
+  const put = (spec, p, q) => insertPart(HW.keyOf(spec), { p: p.map(v => +v.toFixed(6)), q: A.qnorm(q).map(v => +v.toFixed(9)) }, true);
+  const on = (comp, r) => Object.assign({ comp: comp.id }, JSON.parse(JSON.stringify(r)));
+  const mate = (type, a, b) => { if (a && b) mates.push({ id: nextId++, type, a, b }); };
+  const faceAt = (id, tri, want) => {
+    const fc = byId(id), pt = parts.get(fc.part), g = A.pickFeature(pt.soup, tri, pt.adj || (pt.adj = A.adjacency(pt.soup)));
+    if (g.type !== 'plane' || A.dot(A.unit(A.dirWorld(fc.pose, g.n)), want) < 0.999) return null;
+    return { comp: id, type: 'plane', p: g.p.map(v => +v.toFixed(6)), n: g.n.map(v => +v.toFixed(9)) };
+  };
+  const w1 = put(set.washers[0], E, up), Rw = HW.refsOf(set.washers[0]);
+  const scr = put(set.screw, A.sub(E, A.mul(hn, w.h)), up), Rs = HW.refsOf(set.screw);
+  mate('concentric', ref, on(w1, Rw.axis)); mate('coincident', faceAt(st.entry.id, st.entry.tri, A.mul(hn, -1)), on(w1, Rw.bottom));
+  mate('concentric', ref, on(scr, Rs.axis)); mate('coincident', on(w1, Rw.top), on(scr, Rs.seat));
+  if (!tapped) {
+    const w2 = put(set.washers[1], X, down), nut = put(set.nut, A.add(X, A.mul(hn, w.h)), down), Rn = HW.refsOf(set.nut);
+    mate('concentric', ref, on(w2, Rw.axis)); mate('coincident', faceAt(st.exit.id, st.exit.tri, hn), on(w2, Rw.bottom));
+    mate('concentric', ref, on(nut, Rn.axis)); mate('coincident', on(w2, Rw.top), on(nut, Rn.bottom));
+  }
+  const what = tapped ? `${HW.TYPES.socketCap.name(HW.normal(set.screw))} with a washer` : `${HW.TYPES.hexBolt.name(HW.normal(set.screw))}, 2 washers and a nut`;
+  return { ok: true, what, grip, set };
+}
+
+/* =================== patterns =================== */
+const DIRS = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1], '-X': [-1, 0, 0], '-Y': [0, -1, 0], '-Z': [0, 0, -1] };
+function openPattern() {
+  const c = byId(sel);
+  if (!c || c.pat) return toast('Select a component to pattern first.', true);
+  $('#patHint').textContent = `Copies of ${compName(c)}. They follow it wherever it moves. In the part’s holes: it must be concentric to a hole, and a copy goes in every other hole of that size and direction, added or taken away as the part’s holes change. Mirror: the copy is the mirror image, either the same part (when it is symmetric) or its opposite-hand version, which the parts list counts on its own row.`;
+  patKind(); openModal('#mPattern');
+}
+function patKind() { const k = $('#patKind').value; document.querySelectorAll('#mPattern [data-for]').forEach(l => l.hidden = !l.dataset.for.split(' ').includes(k)); }
+$('#patKind').onchange = patKind;
+$('#bPatOk').onclick = () => {
+  const c = byId(sel); if (!c) return closeModal('#mPattern');
+  const kind = $('#patKind').value, num = id => parseFloat($(id).value);
+  closeModal('#mPattern');
+  if (kind === 'holes') return holePattern(c, $('#patStack').checked);
+  if (kind === 'mirror') {
+    const hand = $('#mirHand').value, pl = $('#mirPlane').value;
+    if (pl === 'face') { if (explOn >= 0) setExplode(-1); pick = { type: 'mirrorPlane', seed: c.id, hand }; sel = null; canvas.style.cursor = 'crosshair'; return refresh(false); }
+    const n = [0, 0, 0]; n[+pl] = 1; const at = num('#mirAt');
+    if (!isFinite(at)) return toast('Give where the plane is, in mm along its normal.', true);
+    return makeMirror(c, A.mul(n, at), n, hand);
+  }
+  let pa;
+  if (kind === 'linear') {
+    pa = { id: nextId++, seed: c.id, kind, dir: DIRS[$('#patDir').value], spacing: num('#patSpace'), count: Math.round(num('#patCount')) };
+    if ($('#patDir2').value) Object.assign(pa, { dir2: DIRS[$('#patDir2').value], spacing2: num('#patSpace2'), count2: Math.round(num('#patCount2')) });
+  } else {
+    const at = $('#patAt').value.split(/[ ,;]+/).filter(Boolean).map(Number);
+    if (at.length !== 3 || !at.every(isFinite)) return toast('Give the axis point as three numbers: X, Y, Z.', true);
+    pa = { id: nextId++, seed: c.id, kind, o: at, n: DIRS[$('#patAxis').value], count: Math.round(num('#patCount')), angle: num('#patAngle') };
+  }
+  if (![pa.count, pa.spacing ?? 1, pa.angle ?? 1].every(isFinite) || pa.count < 2) return toast('Give a count of 2 or more and a spacing or angle.', true);
+  makePattern(pa);
+};
+function makePattern(pa, said) {
+  const c = byId(pa.seed), ps = A.patternPoses(c.pose, pa);
+  if (!ps.length) { toast('That pattern has no copies.', true); return 0; }
+  pushUndo(); pats.push(pa);
+  const hand = pa.hand === 'opposite' ? { hand: 'opposite', mir: [pa.axis, ...pa.c] } : {};
+  ps.forEach((s, k) => comps.push(Object.assign({ id: nextId++, part: c.part, inst: nextInst(c.part), pose: { p: s.p, q: s.q }, pat: pa.id, k }, hand)));
+  build(); solveNow(true, said || `Pattern of ${ps.length + 1} made`);
+  return ps.length;
+}
+// A pattern in the holes of the part the seed is concentric to: a copy in every other hole of that size and direction,
+// kept up as the part's holes change (syncPatterns). stack: the washers and nut in the same hole get their own patterns.
+function holePattern(seed, stack) {
+  const cmOf = c => mates.find(m => m.type === 'concentric' && !m.off && (m.a.comp === c.id || m.b.comp === c.id) && byId(m.a.comp === c.id ? m.b.comp : m.a.comp));
+  const cm = cmOf(seed);
+  if (!cm) { toast('Mate the component concentric to a hole first: the copies go in the other holes of the same size.', true); return 0; }
+  const hk = cm.a.comp === seed.id ? 'b' : 'a', hole = cm[hk], host = byId(hole.comp), pt = parts.get(host.part);
+  if (host.pat || !pt || !pt.soup) { toast('Pattern in the holes of a component that is not itself a pattern copy.', true); return 0; }
+  const hs = A.matchingHoles(pt.soup, pt.adj || (pt.adj = A.adjacency(pt.soup)), { p: hole.p, n: hole.n, r: hole.r || 0 });
+  if (!hs.length) { toast(`No other holes of that size on ${compName(host)}.`, true); return 0; }
+  const seeds = [[seed, cm]];
+  if (stack) for (const m of mates) {
+    if (m.type !== 'concentric' || m.off) continue;
+    for (const [mine, other] of [[m.a, m.b], [m.b, m.a]]) {
+      const c = byId(mine.comp);
+      if (c && !c.pat && isHw(c.part) && other.comp === host.id && sameAxis(other, hole) && !seeds.some(([s]) => s === c)) seeds.push([c, m]);
+    }
+  }
+  const fresh = seeds.filter(([c]) => !pats.some(pa => pa.kind === 'holes' && pa.seed === c.id && pa.host === host.id));
+  if (!fresh.length) { toast('Those holes already have that pattern.', true); return 0; }
+  pushUndo();
+  for (const [c, m] of fresh) pats.push({ id: nextId++, seed: c.id, kind: 'holes', host: host.id, mate: m.id, hole: JSON.parse(JSON.stringify(hole)) });
+  build(); solveNow(true, `${fresh.length > 1 ? `${fresh.length} components` : compName(seed)} copied into ${hs.length} more hole${hs.length === 1 ? '' : 's'}: they follow ${compName(host)}’s holes`);
+  return hs.length;
+}
+// Mirror a component in the world plane through o with normal n. The copy follows the seed. hand: 'auto' (the same
+// part if it is symmetric about that plane, else the opposite hand), 'same' or 'opposite'.
+function makeMirror(c, o, n, hand = 'auto') {
+  if (!c || c.pat) { toast('Select a component to mirror first (not a pattern copy).', true); return 0; }
+  if (isFlex(c)) { toast('Make the sub-assembly rigid (Properties) to mirror it.', true); return 0; }
+  const pt = parts.get(c.part); if (!pt || !pt.bbox) { toast('Wait for the part to load, then mirror it.', true); return 0; }
+  const axis = A.mirrorAxis(c.pose, n), ctr = A.mul(A.add(pt.bbox.lo, pt.bbox.hi), 0.5).map(v => +v.toFixed(6));
+  const same = hand === 'same' || (hand === 'auto' && A.isMirrorSymmetric(pt.soup, axis, ctr));
+  const pa = { id: nextId++, seed: c.id, kind: 'mirror', o: o.map(v => +v.toFixed(6)), n: A.unit(n).map(v => +v.toFixed(9)), axis, c: ctr };
+  if (!same) pa.hand = 'opposite';
+  return makePattern(pa, same ? `${compName(c)} mirrored: it is symmetric, so the copy is the same part` : `${compName(c)} mirrored: the copy is its opposite-hand version, a part of its own in the parts list`);
+}
+
+/* =================== exploded views =================== */
+let explOn = -1, explT = 1, explAnim = 0, playing = null;
+function shownPose(c) {
+  if (playing && playing.poses && playing.poses.get(c.id)) return playing.poses.get(c.id);
+  if (explOn >= 0 && explViews[explOn]) { const o = A.explodeOffsets(explViews[explOn].steps, explT).get(c.id); if (o) return { p: A.add(c.pose.p, o), q: c.pose.q }; }
+  return c.pose;
+}
+const centreOf = (c, s) => { const pt = parts.get(c.part); if (!pt || !pt.bbox) return null; return A.toWorld(s, A.mul(A.add(pt.bbox.lo, pt.bbox.hi), 0.5)); };
+const explLines = new THREE.Group(); scene.add(explLines);
+function updExplLines() {
+  explLines.children.forEach(o => o.geometry.dispose()); explLines.clear();
+  if (explOn < 0 || playing || !explViews[explOn]) return;
+  const off = A.explodeOffsets(explViews[explOn].steps, explT);
+  for (const c of comps) {
+    const o = off.get(c.id); if (!o || c.hidden || Math.hypot(...o) < 1e-6) continue;
+    const a = centreOf(c, c.pose); if (!a) continue;
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...A.add(a, o))]);
+    explLines.add(new THREE.Line(g, new THREE.LineDashedMaterial({ color: T.ink, dashSize: 4, gapSize: 3, transparent: true, opacity: 0.5 })).computeLineDistances());
+  }
+}
+function setExplode(i) { explOn = i; cancelAnimationFrame(explAnim); if (i >= 0 && pick) leavePick(); refresh(false); }
+function renderExpl() {
+  $('#explSel').innerHTML = `<option value="-1">${explViews.length ? 'Together (not exploded)' : 'No exploded views yet'}</option>` + explViews.map((v, i) => `<option value="${i}"${i === explOn ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
+  $('#explSel').value = String(explOn);
+  $('#bExplode').setAttribute('aria-pressed', String(explOn >= 0)); $('#bExplode').textContent = explOn >= 0 ? 'Collapse' : 'Explode';
+  $('#explT').value = String(explT); $('#explT').disabled = explOn < 0; $('#bExplPlay').disabled = explOn < 0;
+  const v = explViews[explOn], nm = s => s.comps.map(id => byId(id) ? compName(byId(id)) : '?').join(', ');
+  $('#explSteps').innerHTML = !v ? '' : (!v.steps.length ? '<p class="empty">No steps. Select a component and press Add step.</p>' : v.steps.map((s, i) => {
+    const dn = Object.keys(DIRS).find(k => A.dot(DIRS[k], A.unit(s.dir)) > 0.9999);
+    return `<div class="srow"><span title="${esc(nm(s))}">${i + 1}. ${esc(nm(s))}</span><select data-sdir="${i}" aria-label="Direction">${dn ? '' : '<option value="">other</option>'}${Object.keys(DIRS).map(k => `<option${k === dn ? ' selected' : ''}>${k}</option>`).join('')}</select><input type="number" data-sdist="${i}" value="${fmt(s.dist, 1)}" step="5" aria-label="Distance (mm)"><button class="x" data-sdel="${i}" aria-label="Delete step">×</button></div>`;
+  }).join('')) + '<div class="ctl"><button class="btn" id="bExplDel" style="padding:2px 9px;font-size:12px">Delete this view</button></div>';
+}
+$('#explSel').onchange = e => setExplode(+e.target.value);
+$('#bExplode').onclick = () => { if (explOn >= 0) return setExplode(-1); if (!explViews.length) return autoExplodeNow(); explT = 1; setExplode(Math.max(0, +$('#explSel').value || 0)); };
+$('#explT').oninput = e => { explT = +e.target.value; sync(); };
+$('#bExplPlay').onclick = () => {
+  if (explOn < 0) return;
+  const from = explT > 0.5 ? 1 : 0, to = 1 - from, t0 = performance.now();
+  cancelAnimationFrame(explAnim);
+  const step = now => { const k = Math.min(1, (now - t0) / 1500); explT = from + (to - from) * (0.5 - 0.5 * Math.cos(Math.PI * k)); $('#explT').value = String(explT); sync(); if (k < 1) explAnim = requestAnimationFrame(step); };
+  explAnim = requestAnimationFrame(step);
+};
+function autoExplodeNow() {
+  const items = comps.filter(c => !c.hidden && parts.get(c.part) && parts.get(c.part).bbox).map(c => { const b = parts.get(c.part).bbox; return { id: c.id, c: centreOf(c, c.pose), size: Math.hypot(...A.sub(b.hi, b.lo)) / 2 }; });
+  if (items.length < 2) return toast('Insert two or more components to explode them.', true);
+  pushUndo(); explViews.push({ name: `Exploded view ${explViews.length + 1}`, steps: A.autoExplode(items) }); explT = 1;
+  setExplode(explViews.length - 1); save(); toast('Exploded. Change each step’s direction and distance in the panel; Play animates it.');
+}
+$('#bExplAuto').onclick = autoExplodeNow;
+$('#bExplStep').onclick = () => {
+  const c = byId(sel); if (!c) return toast('Select the component to move first.', true);
+  pushUndo();
+  if (explOn < 0) { explViews.push({ name: `Exploded view ${explViews.length + 1}`, steps: [] }); explOn = explViews.length - 1; }
+  const pt = parts.get(c.part), size = pt && pt.bbox ? Math.hypot(...A.sub(pt.bbox.hi, pt.bbox.lo)) : 50;
+  explViews[explOn].steps.push({ comps: [c.id], dir: [0, 0, 1], dist: Math.round(size * 1.2) }); explT = 1; refresh(true);
+};
+$('#explSteps').addEventListener('change', e => {
+  const t = e.target, v = explViews[explOn]; if (!v) return;
+  if (t.dataset.sdir != null && DIRS[t.value]) { pushUndo(); v.steps[+t.dataset.sdir].dir = DIRS[t.value]; }
+  if (t.dataset.sdist != null) { const d = parseFloat(t.value); if (!isFinite(d)) return renderExpl(); pushUndo(); v.steps[+t.dataset.sdist].dist = d; }
+  refresh(true);
+});
+$('#explSteps').addEventListener('click', e => {
+  const v = explViews[explOn]; if (!v) return;
+  const d = e.target.closest('[data-sdel]'); if (d) { pushUndo(); v.steps.splice(+d.dataset.sdel, 1); return refresh(true); }
+  if (e.target.id === 'bExplDel') { pushUndo(); explViews.splice(explOn, 1); explOn = -1; refresh(true); }
+});
+
+/* =================== motion study =================== */
+const drivable = m => m.type === 'distance' || m.type === 'angle';
+const allMates = () => mates.concat(study.motors);
+function renderMotion() {
+  const all = allMates(), name = id => { const m = all.find(x => x.id === id); return !m ? '?' : m.type === 'motor' ? `Motor on ${byId(m.b.comp) ? compName(byId(m.b.comp)) : '?'}` : mateLabel(m); };
+  study.drivers = study.drivers.filter(d => all.some(m => m.id === d.mate));
+  $('#drivers').innerHTML = study.drivers.length ? study.drivers.map((d, i) => { const m = all.find(x => x.id === d.mate), u = m.type === 'distance' ? 'mm' : '°';
+    return `<div class="srow"><span>${esc(name(d.mate))}</span><input type="number" data-dfrom="${i}" value="${d.from}" aria-label="From (${u})" title="From (${u})"><input type="number" data-dto="${i}" value="${d.to}" aria-label="To (${u})" title="To (${u})"><button class="x" data-ddel="${i}" aria-label="Stop driving it">×</button></div>`; }).join('')
+    : '<p class="empty">Nothing drives the study yet. Select a component that turns on a concentric mate and press Add motor, or drive a distance or angle mate.</p>';
+  const free = mates.filter(m => drivable(m) && !study.drivers.some(d => d.mate === m.id));
+  $('#drvAdd').innerHTML = `<option value="">${free.length ? 'Drive a mate…' : 'No distance or angle mates to drive'}</option>` + free.map(m => `<option value="${m.id}">${esc(mateLabel(m))} (${m.value}${m.type === 'angle' ? '°' : ' mm'})</option>`).join('');
+  $('#mDur').value = study.duration; $('#mFps').value = study.fps;
+  $('#bStop').disabled = !playing; $('#bPlay').disabled = $('#bRec').disabled = !!playing;
+}
+$('#drvAdd').onchange = e => { const m = mates.find(x => String(x.id) === e.target.value); if (!m) return; pushUndo(); study.drivers.push({ mate: m.id, from: m.value, to: m.type === 'angle' ? m.value + 90 : m.value + 50 }); refresh(true); };
+$('#drivers').addEventListener('change', e => {
+  const t = e.target, k = t.dataset.dfrom != null ? 'from' : t.dataset.dto != null ? 'to' : null; if (!k) return;
+  const v = parseFloat(t.value); if (!isFinite(v)) return renderMotion();
+  pushUndo(); study.drivers[+(t.dataset.dfrom ?? t.dataset.dto)][k] = v; refresh(true);
+});
+$('#drivers').addEventListener('click', e => { const b = e.target.closest('[data-ddel]'); if (!b) return; pushUndo(); const d = study.drivers.splice(+b.dataset.ddel, 1)[0]; study.motors = study.motors.filter(m => m.id !== d.mate); refresh(true); });
+$('#mDur').onchange = e => { const v = parseFloat(e.target.value); if (v > 0) { study.duration = Math.min(120, v); save(); } };
+$('#mFps').onchange = e => { const v = parseFloat(e.target.value); if (v > 0) { study.fps = Math.max(5, Math.min(60, Math.round(v))); save(); } };
+$('#bMotor').onclick = () => {
+  const c = byId(sel); if (!c) return toast('Select the component to turn first.', true);
+  const cm = mates.find(m => (m.type === 'concentric' || m.type === 'screw') && !m.off && !m.lost && (m.a.comp === c.id || m.b.comp === c.id));
+  if (!cm) return toast('A rotary motor turns a component about a concentric or screw mate. Add one first.', true);
+  const [mine, other] = cm.a.comp === c.id ? [cm.a, cm.b] : [cm.b, cm.a];
+  pushUndo();
+  const mo = { id: 'mot' + (nextId++), type: 'motor', a: JSON.parse(JSON.stringify(other)), b: JSON.parse(JSON.stringify(mine)), value: 0 };
+  study.motors.push(mo); study.drivers.push({ mate: mo.id, from: 0, to: 360 }); refresh(true);
+  toast(`Motor added: ${compName(c)} turns one full turn over the study. Change the angles in the panel, then Play.`);
+};
+// run the study; poses only change on screen, the assembly is left where it was
+function runStudy() {
+  syncPatterns();
+  const motors = study.motors.filter(m => byId(m.a.comp) && byId(m.b.comp)).map(m => Object.assign({}, m, { ref: A.refState(m, byId(m.a.comp).pose, byId(m.b.comp).pose) }));
+  const ok1 = id => { const c = byId(id), pt = c && parts.get(c.part); return pt && pt.status === 'ready'; };
+  const usable = mates.filter(m => A.refsOfMate(m).every(([, r]) => ok1(r.comp) && (r.inner == null || isFlex(byId(r.comp))))).concat(motors);
+  const drivers = study.drivers.filter(d => usable.some(m => m.id === d.mate));
+  if (!drivers.length) return null;
+  const x = A.flexExpand(solveComps(), usable, subOf);
+  const run = A.simulate(x.comps, x.mates, drivers, { duration: study.duration, fps: study.fps }, { points: pointsOf });
+  if (x.flex.size) for (const f of run.frames) { const b = A.flexBack(x, f.poses); f.flex = b.flexPoses; f.poses = b.poses; }
+  for (const f of run.frames) for (const pa of pats) {
+    const ps = patPoses(pa, id => f.poses.get(id) || (byId(id) || {}).pose); if (!ps) continue;
+    for (const c of comps) if (c.pat === pa.id && ps[c.k]) f.poses.set(c.id, ps[c.k]);
+  }
+  return run;
+}
+let recorder = null;
+function playStudy(record) {
+  if (playing) stopPlay();
+  if (explOn >= 0) setExplode(-1);
+  if (pick) leavePick();
+  $('#motionMsg').textContent = 'Solving every frame…';
+  setTimeout(() => {
+    const run = runStudy();
+    if (!run) { $('#motionMsg').textContent = ''; return toast('Add a motor, or pick a mate to drive, first.', true); }
+    playing = { frames: run.frames, fail: run.fail, t0: performance.now(), checked: -1 };
+    $('#motionMsg').textContent = `${run.frames.length} frames over ${fmt(study.duration)} s.` + (run.fail >= 0 ? ` From ${fmt(run.frames[run.fail].t)} s the mates cannot all hold (a limit, or a mechanism that locks): it stops moving there.` : '');
+    if (record && canvas.captureStream && window.MediaRecorder) {
+      const chunks = [], mime = ['video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+      recorder = new MediaRecorder(canvas.captureStream(study.fps), mime ? { mimeType: mime } : undefined);
+      recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+      recorder.onstop = () => { const name = ((DOC && (registry().find(d => d.id === DOC) || {}).name) || 'Assembly').replace(/[\\/:*?"<>|]+/g, '_') + ' motion.webm'; downloadBlob(new Blob(chunks, { type: 'video/webm' }), name); toast(`Saved ${name}.`); };
+      recorder.start();
+    } else if (record) toast('This browser cannot record video; playing only.', true);
+    refresh(false); requestAnimationFrame(tickPlay);
+  }, 20);
+}
+function tickPlay(now) {
+  if (!playing) return;
+  const fr = playing.frames, i = Math.min(fr.length - 1, Math.max(0, Math.floor((now - playing.t0) / 1000 * study.fps)));
+  playing.poses = fr[i].poses; playing.flex = fr[i].flex || null; playing.i = i;
+  if ($('#mClash').checked && i !== playing.checked) {
+    playing.checked = i;
+    const items = []; for (const c of comps) { const pt = parts.get(c.part); if (gone(c) || !pt || pt.status !== 'ready') continue; items.push({ id: c.id, P: worldSoup(c, fr[i].poses.get(c.id) || c.pose, fr[i].flex && fr[i].flex.get(c.id)), vol: pt.vol }); }
+    const hit = A.interference(items, { res: 40 });
+    if (hit.length) {
+      clash = new Set([hit[0].a, hit[0].b]); sync();
+      $('#motionMsg').textContent = `Collision at ${fmt(fr[i].t)} s: ${compName(byId(hit[0].a))} runs into ${compName(byId(hit[0].b))} (${fmt(hit[0].vol, 1)} mm³). Stopped there; Stop goes back.`;
+      if (recorder) { recorder.stop(); recorder = null; }
+      playing.clash = hit[0];
+      return renderMotion();
+    }
+  }
+  sync();
+  if (i >= fr.length - 1) { playing.done = true; if (recorder) { recorder.stop(); recorder = null; } return; }
+  requestAnimationFrame(tickPlay);
+}
+function stopPlay() { if (recorder) { recorder.stop(); recorder = null; } playing = null; clash = new Set(); refresh(false); }
+$('#bPlay').onclick = () => playStudy(false);
+$('#bRec').onclick = () => playStudy(true);
+$('#bStop').onclick = stopPlay;
+function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+/* =================== collisions while dragging =================== */
+let collide = false, drag = null;
+function dragStart() {
+  drag = null; if (!collide || !tc.object) return;
+  const c = byId(tc.object.userData.id), pt = c && parts.get(c.part); if (!pt || !pt.soup) return;
+  const others = worldItems().filter(it => it.id !== c.id).map(it => Object.assign(it, { b: A.bounds(it.P) }));
+  drag = { id: c.id, soup: localSoup(c), vol: pt.vol, others, last: JSON.parse(JSON.stringify(c.pose)) };
+}
+function dragCollide(c, r) {
+  if (!drag || drag.id !== c.id) return true;
+  const P = A.transformSoup(drag.soup, c.pose), b = A.bounds(P);
+  for (const o of drag.others) {
+    if ([0, 1, 2].some(k => b.hi[k] <= o.b.lo[k] || o.b.hi[k] <= b.lo[k])) continue;
+    const v = A.overlapVolume(P, o.P, 40, b, o.b);
+    if (v > Math.max(0.05, 0.004 * Math.min(drag.vol, o.vol || Infinity))) {
+      c.pose = JSON.parse(JSON.stringify(drag.last)); r.position.set(...c.pose.p); r.quaternion.set(...c.pose.q);
+      if (!clash.has(o.id)) { clash = new Set([c.id, o.id]); sync(); toast(`Stopped: it runs into ${compName(byId(o.id))}.`, true); }
+      return false;
+    }
+  }
+  drag.last = JSON.parse(JSON.stringify(c.pose));
+  if (clash.size) { clash = new Set(); sync(); }
+  return true;
+}
+$('#tgCollide').onclick = e => { collide = !collide; e.currentTarget.setAttribute('aria-pressed', String(collide)); toast(collide ? 'Collision detection on: a dragged component stops where it meets another.' : 'Collision detection off.'); };
+
+/* =================== editing a part in context =================== */
+// The part's tab asks for the rest of the assembly over a BroadcastChannel and shows it, in the part's own frame, as ghosts.
+const ctxBC = window.BroadcastChannel ? new BroadcastChannel('planform-context') : null;
+const invPose = s => { const qc = [-s.q[0], -s.q[1], -s.q[2], s.q[3]]; return { p: A.mul(A.qrot(qc, s.p), -1), q: qc }; };
+function contextFor(compId) {
+  const c = byId(compId); if (!c) return null;
+  const inv = invPose(c.pose), chunks = [];
+  for (const o of comps) {
+    if (o === c || gone(o)) continue;
+    const pt = parts.get(o.part); if (!pt || pt.status !== 'ready') continue;
+    const list = isFlex(o) ? pt.subComps.map(sc => [parts.get(sc.part), A.poseMul(o.pose, innerPose(o, sc.id))]).filter(([p]) => p && p.status === 'ready') : [[isOpp(o) ? handOf(pt, o) : pt, o.pose]];
+    for (const [p, pose] of list) for (const ch of p.chunks) chunks.push({ pos: Float32Array.from(A.transformSoup(A.transformSoup(ch.geom.attributes.position.array, pose), inv)), color: ch.color, name: compName(o) });
+  }
+  return chunks;
+}
+if (ctxBC) ctxBC.onmessage = e => {
+  const d = e.data; if (!d || d.type !== 'want' || d.asm !== DOC) return;
+  const chunks = contextFor(d.comp);
+  ctxBC.postMessage(chunks ? { type: 'context', doc: d.doc, asm: DOC, name: (registry().find(x => x.id === DOC) || {}).name || 'Assembly', chunks } : { type: 'context', doc: d.doc, asm: DOC, gone: true });
+};
+function editInContext(c) {
+  if (!ctxBC) return toast('This browser cannot pass the assembly to the part tab.', true);
+  try { localStorage.setItem(PART_KEY(baseOf(c.part)) + '-context', JSON.stringify({ asm: DOC, comp: c.id, name: (registry().find(x => x.id === DOC) || {}).name || 'Assembly', t: Date.now() })); } catch (_) {}
+  try { parent.planform.openDoc(baseOf(c.part)); } catch (_) { toast('Open the part from the workspace Home tab: it will show this assembly round it.', true); }
+}
+
+/* =================== mechanical mates menu =================== */
+$('#mechList').innerHTML = Object.entries(A.MATES).filter(([, M]) => M.mech && !M.hidden).map(([k, M]) => `<button data-mech="${k}"><b>${esc(M.label)}</b><small>Pick ${esc(M.refs)}.</small></button>`).join('');
+$('#mechList').addEventListener('click', e => { const b = e.target.closest('[data-mech]'); if (b) { closeModal('#mMech'); setMateTool(b.dataset.mech); } });
+function openMech() { if (comps.length < 2) return toast('Insert at least two components to mate them.', true); openModal('#mMech'); }
+
+/* =================== parts library =================== */
+// Parts, sub-assemblies and standard parts saved with a picture, a name and a category (planform-library.js): in this
+// browser (IndexedDB), or in Documents/Planform/Library in the desktop app. Drag one into the view to insert it there.
+const LIB = window.PlanformLibrary, LINKS = 'planform-library-links';
+let libStore = null, libList = [], libWhere = '', libSaving = null;
+const libReady = (async () => {
+  if (!LIB) return;
+  try {
+    const r = await fetch('/api/ping', { cache: 'no-store' });
+    if (r.ok && (await r.json()).app === 'planform-sim') { const s = LIB.httpStore(''); libWhere = await s.where(); libStore = s; }
+  } catch (_) { libStore = null; }
+  if (!libStore) { libStore = typeof indexedDB !== 'undefined' ? LIB.idbStore() : LIB.memoryStore(); libWhere = 'this browser'; }
+  await libRefresh();
+})();
+async function libRefresh() {
+  try { libList = await libStore.list(); } catch (err) { libList = []; toast('The library could not be read: ' + err.message, true); }
+  renderLib();
+}
+const goodThumb = s => typeof s === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s);
+const KINDS = { part: 'part', assembly: 'assembly', hardware: 'standard part' };
+function renderLib() {
+  if (!LIB) { $('#libList').innerHTML = '<p class="empty">The library could not load.</p>'; return; }
+  const cats = LIB.categories(libList), cur = $('#libCat').value;
+  $('#libCat').innerHTML = `<option value="">All</option>` + cats.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  const shown = LIB.search(libList, $('#libQ').value, cats.includes(cur) ? cur : '');
+  $('#libList').innerHTML = shown.length ? shown.map(e => `<div class="tile" draggable="true" tabindex="0" role="button" data-lib="${esc(e.id)}" title="${esc(e.name)} (${esc(e.category || '')}, ${KINDS[e.kind] || ''})${e.note ? ' · ' + esc(e.note) : ''}. Drag it into the view, or press Enter, to insert it.">${goodThumb(e.thumb) ? `<img src="${e.thumb}" alt="">` : '<span class="noimg"></span>'}<b>${esc(e.name)}</b><small>${esc(e.category || '')}</small><button class="x" data-libdel="${esc(e.id)}" title="Delete from the library" aria-label="Delete ${esc(e.name)} from the library">×</button></div>`).join('')
+    : `<p class="empty">${libList.length ? 'Nothing in the library matches.' : 'Empty. Select a component and press Save… to keep it here, with its picture, for any assembly.'}</p>`;
+  $('#libWhere').textContent = libList.length ? `${libList.length} entr${libList.length === 1 ? 'y' : 'ies'} in ${libWhere}.` : libWhere ? `Kept in ${libWhere}.` : '';
+}
+$('#libQ').oninput = renderLib; $('#libCat').onchange = renderLib;
+// a picture of one component, or of the whole assembly, from the iso direction
+function thumbnail(c) {
+  const Wt = 192, Ht = 144, S2 = 2, was = sel;
+  if (c) sel = null; sync(); scene.updateMatrixWorld(true);
+  const keep = new Set(c ? [roots.get(c.id)] : [...roots.values(), instGroup]), box = new THREE.Box3();
+  for (const o of keep) if (o && o.visible) box.expandByObject(o);
+  let url = '';
+  if (!box.isEmpty()) {
+    const hidden = []; for (const o of scene.children) if (!o.isLight && !keep.has(o) && o.visible) { o.visible = false; hidden.push(o); }
+    const s = box.getBoundingSphere(new THREE.Sphere()), cm = new THREE.PerspectiveCamera(30, Wt / Ht, Math.max(0.01, s.radius / 100), s.radius * 100);
+    cm.up.set(0, 0, 1); cm.position.copy(s.center).addScaledVector(new THREE.Vector3(1, -1, 0.82).normalize(), s.radius / Math.sin(15 * D2R) * 1.02); cm.lookAt(s.center);
+    const w = Wt * S2, h = Ht * S2, rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), px = new Uint8Array(w * h * 4);
+    renderer.setRenderTarget(rt); renderer.render(scene, cm); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(null); rt.dispose();
+    for (const o of hidden) o.visible = true;
+    const big = document.createElement('canvas'); big.width = w; big.height = h; const bx = big.getContext('2d'), img = bx.createImageData(w, h);
+    for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); // rows come bottom first
+    bx.putImageData(img, 0, 0);
+    const out = document.createElement('canvas'); out.width = Wt; out.height = Ht; out.getContext('2d').drawImage(big, 0, 0, Wt, Ht);
+    url = out.toDataURL('image/png');
+  }
+  sel = was; sync(); requestRender();
+  return url;
+}
+const lsView = () => ({ get: k => localStorage.getItem(k), keys: () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)) });
+// what Save… keeps: the selected component's part, sub-assembly or standard part; or, with nothing selected, this assembly
+function libTarget() {
+  const c = byId(sel);
+  if (c) {
+    if (isOpp(c)) return { why: 'An opposite-hand mirror copy has no part of its own to save. Save the component it mirrors.' };
+    const id = isHw(c.part) || isSub(c.part) ? c.part : baseOf(c.part);
+    return partInfo(id) ? { c, id, name: partName(id) } : { why: 'That component’s part is missing from this workspace.' };
+  }
+  if (!DOC) return { why: 'Select a component to save, or open this assembly from the workspace to save all of it.' };
+  if (!comps.length) return { why: 'Insert parts first.' };
+  return { id: 'asm:' + DOC, name: (registry().find(d => d.id === DOC) || {}).name || 'Assembly' };
+}
+async function openLibSave() {
+  await libReady; if (!libStore) return toast('The library could not load.', true);
+  const t = libTarget(); if (t.why) return toast(t.why, true);
+  if (!t.c) { clearTimeout(saveT); try { localStorage.setItem(KEY, snapshot()); } catch (_) {} } // this assembly as it is now
+  libSaving = { id: t.id, thumb: thumbnail(t.c) };
+  const kind = isHw(t.id) ? 'hardware' : isSub(t.id) ? 'assembly' : 'part';
+  $('#libName').value = t.name; $('#libNote').value = '';
+  $('#libCatIn').value = { hardware: 'Fasteners', assembly: 'Assemblies', part: 'Parts' }[kind];
+  $('#libCats').innerHTML = LIB.categories(libList).map(c => `<option value="${esc(c)}">`).join('');
+  $('#libThumb').src = libSaving.thumb || '';
+  $('#libHint').textContent = `${kind === 'assembly' ? 'The assembly is saved with every part and sub-assembly in it' : kind === 'part' ? 'The part is saved with its material' : 'A standard part, by its size'}, in ${libWhere}. Inserting it into another workspace makes copies of what it needs there; parameter tables it uses are not copied.`;
+  openModal('#mLib'); $('#libName').select();
+}
+async function libSave(meta, partId, thumb) {
+  const e = LIB.makeEntry(Object.assign({ thumb }, meta), lsView(), registry(), partId);
+  await libStore.put(e); await libRefresh(); return e;
+}
+$('#bLibOk').onclick = async () => {
+  const name = $('#libName').value.trim(); if (!name) return toast('Give the entry a name.', true);
+  try { const e = await libSave({ name, category: $('#libCatIn').value, note: $('#libNote').value.trim() }, libSaving.id, libSaving.thumb); closeModal('#mLib'); toast(`${e.name} saved to the library (${e.category}).`); }
+  catch (err) { toast('Could not save it to the library: ' + err.message, true); }
+};
+$('#libName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#bLibOk').click(); });
+$('#bLibSave').onclick = openLibSave;
+// a new document in this workspace, through the workspace when this page is one of its tabs
+function createWorkspaceDoc(kind, name, data) {
+  try { if (parent !== window && parent.planform && parent.planform.createDoc) return parent.planform.createDoc(kind, name, data).id; } catch (_) {}
+  const d = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, name, created: Date.now(), modified: Date.now() };
+  localStorage.setItem((kind === 'part' ? PART_KEY('') : ASM_KEY('')) + d.id, JSON.stringify(data));
+  localStorage.setItem(REG, JSON.stringify([d, ...registry()]));
+  return d.id;
+}
+// what to insert for an entry: the copies made from it before, while it is unchanged, else new copies
+function libMaterialise(e) {
+  if (e.kind === 'hardware') return e.hw;
+  const links = read(LINKS, {}), sig = LIB.signature(e), l = links[e.id];
+  if (l && l.sig === sig && partInfo(l.insert)) return l.insert;
+  const out = LIB.unpack(e, createWorkspaceDoc, (k, v) => localStorage.setItem(k, v));
+  links[e.id] = { insert: out.insert, sig }; localStorage.setItem(LINKS, JSON.stringify(links));
+  return out.insert;
+}
+async function libInsert(id, at) {
+  await libReady;
+  let e; try { e = await libStore.get(id); } catch (err) { toast('The library could not be read: ' + err.message, true); return null; }
+  if (!e || LIB.entryError(e)) { toast('That entry is no longer in the library, or cannot be read.', true); return null; }
+  let partId; try { partId = libMaterialise(e); } catch (err) { toast('Could not insert it: ' + err.message, true); return null; }
+  if (isSub(partId) && DOC && (partId === 'asm:' + DOC || contains(partId.slice(4), DOC))) { toast('That entry is this assembly (or holds it): it cannot go inside itself.', true); return null; }
+  const c = insertPart(partId, at ? { p: at.map(v => +v.toFixed(6)), q: [0, 0, 0, 1] } : undefined);
+  if (at) { c.dropAt = at.map(v => +v.toFixed(6)); placeNew(); build(); sync(); }
+  toast(`${e.name} inserted from the library${c.grounded ? ' and grounded' : ''}.`);
+  return c;
+}
+$('#libList').addEventListener('click', async e => {
+  const d = e.target.closest('[data-libdel]'); if (!d) return;
+  e.stopPropagation();
+  const en = libList.find(x => x.id === d.dataset.libdel); if (!en) return;
+  if (!confirm(`Delete “${en.name}” from the library? This cannot be undone. Assemblies that use it keep their copies.`)) return;
+  try { await libStore.del(en.id); await libRefresh(); toast(`${en.name} deleted from the library.`); } catch (err) { toast('Could not delete it: ' + err.message, true); }
+});
+$('#libList').addEventListener('dblclick', e => { const t = e.target.closest('[data-lib]'); if (t && !e.target.closest('[data-libdel]')) libInsert(t.dataset.lib); });
+$('#libList').addEventListener('keydown', e => { const t = e.target.closest('[data-lib]'); if (t && e.target === t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); libInsert(t.dataset.lib); } });
+$('#libList').addEventListener('dragstart', e => { const t = e.target.closest('[data-lib]'); if (!t) return; e.dataTransfer.setData('text/x-planform-lib', t.dataset.lib); e.dataTransfer.effectAllowed = 'copy'; });
+// where a drop lands: on a part's face under the pointer, or on the ground plane
+function dropPoint(e) {
+  const h = hitAt(e); if (h && h.point) return [h.point.x, h.point.y, h.point.z];
+  const v = new THREE.Vector3(); return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), v) ? [v.x, v.y, v.z] : null;
+}
+const isLibDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes('text/x-planform-lib');
+$('#stage').addEventListener('dragover', e => { if (!isLibDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; $('#stage').classList.add('drop'); });
+$('#stage').addEventListener('dragleave', e => { if (!$('#stage').contains(e.relatedTarget)) $('#stage').classList.remove('drop'); });
+$('#stage').addEventListener('drop', e => { $('#stage').classList.remove('drop'); if (!isLibDrag(e)) return; e.preventDefault(); libInsert(e.dataTransfer.getData('text/x-planform-lib'), dropPoint(e)); });
+
+/* =================== commands =================== */
+let lastFocus = null;
+function openModal(s) { lastFocus = document.activeElement; $(s).hidden = false; const f = $(s).querySelector('button'); if (f) f.focus(); }
+function closeModal(s) { $(s).hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) closeModal('#' + m.id); }));
+$('#tInsert').onclick = $('#bInsert').onclick = $('#bInsert2').onclick = () => openInsert();
+$('#tMech').onclick = openMech;
+$('#tFasten').onclick = () => setMateTool('fastener');
+// fits and tolerance stack-ups (planform-fits.js, planform-fits-ui.js)
+const fitsUI = window.PlanformFitsUI.install({
+  A, $, esc, toast, getPick: () => pick, comps: () => comps, mates: () => mates, byId, parts, refAt, refFrame, compName, mateLabel, isOpp, markPick, leavePick, openModal, closeModal,
+  setPick(p, more) { if (more) return updToolbar(); if (explOn >= 0) setExplode(-1); clearPickMarks(); pick = p; sel = null; canvas.style.cursor = 'crosshair'; refresh(false); },
+  askPart(c, face, text) { // the part's own page puts it on, so that Undo there takes it off
+    if (isHw(c.part) || isSub(c.part)) return toast(isHw(c.part) ? 'A standard part has its own tolerances.' : 'Open the sub-assembly and set the fit there.', true);
+    if (!face) return toast(`Type ${text} on that size in ${partName(c.part)}: only faces made in Part Design can take it from here.`, true);
+    try { localStorage.setItem(PART_KEY(baseOf(c.part)) + '-tolask', JSON.stringify({ face, text, t: Date.now() })); closeModal('#mFit'); parent.planform.openDoc(baseOf(c.part)); } catch (_) { toast('Open this assembly in the workspace to change its parts.', true); }
+  },
+});
+$('#tFit').onclick = () => fitsUI.start('fit'); $('#tStack').onclick = () => fitsUI.start('stack');
+$('#tPattern').onclick = openPattern;
+$('#tMove').onclick = () => { if (pick) leavePick(); tc.setMode('translate'); updInfo(); };
+$('#tRotate').onclick = () => { if (pick) leavePick(); tc.setMode('rotate'); updInfo(); };
+document.querySelectorAll('.tool[data-mate]').forEach(b => b.onclick = () => setMateTool(b.dataset.mate));
+$('#tInterf').onclick = () => checkInterference();
+$('#tBom').onclick = showBom;
+$('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
+$('#bPanel').onclick = () => $('#side').classList.toggle('open');
+$('#tgLight').onclick = e => { lightweight = !lightweight; e.currentTarget.setAttribute('aria-pressed', String(lightweight)); refresh(false); toast(lightweight ? 'Lightweight: parts are boxes until you select one.' : 'Lightweight off: every part in full.'); };
+$('#tgEdges').onclick = e => { display.edges = !display.edges; e.currentTarget.setAttribute('aria-pressed', String(display.edges)); sync(); };
+window.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,select,textarea')) return;
+  const open = [...document.querySelectorAll('.modal')].find(m => !m.hidden);
+  if (open) { if (e.key === 'Escape') closeModal('#' + open.id); return; }
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
+  if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); return redo(); }
+  if ((e.ctrlKey || e.metaKey) && k === 'k' && partsUI) { e.preventDefault(); return partsUI.quick(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') { if (pick) leavePick(); else { sel = null; selMate = null; refresh(false); } return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return removeSel(); }
+  const mt = { 1: 'coincident', 2: 'concentric', 3: 'distance', 4: 'angle' }[e.key];
+  if (mt) return setMateTool(mt);
+  if (e.key === '5') return openMech();
+  if (k === 'b') return setMateTool('fastener');
+  if (k === 'p') return openPattern();
+  if (k === 'x') return checkInterference();
+  if (k === 'l') return fitsUI.start('fit');
+  if (k === 't') return fitsUI.start('stack');
+  if (k === 'a' && pick && pick.type === 'fastener') { pick.all = !pick.all; return updToolbar(); }
+  if (k === 'i') return openInsert();
+  if (k === 'g') return $('#tMove').click();
+  if (k === 'r') return $('#tRotate').click();
+  if (k === 'f') return fit();
+  const v = { 7: 'top', 0: 'iso' }[e.key]; if (v) setView(v);
+});
+
+let toastT = 0;
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4200); }
+
+/* =================== 0.8: document unit, selection filter, glTF / GLB / 3MF =================== */
+// Lengths in Properties, the grid and 3MF exports follow the document unit; the assembly keeps mm inside.
+function setDocUnits(u, quiet) {
+  u = u === 'in' ? 'in' : 'mm'; const was = docUnits;
+  if (!quiet && u !== was) pushUndo();
+  docUnits = u;
+  const us = $('#unitSel'); if (us) us.value = u;
+  const sm = document.querySelector('.brand small'); if (sm) sm.textContent = sm.textContent.replace(/· (mm|inch)$/, '· ' + (u === 'in' ? 'inch' : 'mm'));
+  if (T && T.minor !== undefined) buildGrid();
+  if (!quiet) { refresh(); toast(u === 'in' ? 'Inch assembly: lengths are typed and shown in inches. The file still keeps millimetres.' : 'Millimetre assembly.'); }
+  else renderProps();
+  requestRender();
+}
+// each component a node with its solids (name, colour, triangles where the component sits), for glTF and 3MF
+function exchangeItems() {
+  const out = [];
+  for (const c of comps) {
+    if (gone(c)) continue;
+    const pt = parts.get(c.part); if (!pt || pt.status !== 'ready') continue;
+    const list = isFlex(c) ? pt.subComps.map(sc => [parts.get(sc.part), A.poseMul(c.pose, innerPose(c, sc.id)), sc]).filter(([p]) => p && p.status === 'ready') : [[isOpp(c) ? handOf(pt, c) : pt, c.pose, null]];
+    const kids = [];
+    for (const [p, pose, sc] of list) p.chunks.forEach((ch, i) => kids.push({ name: ch.name || (sc ? partName(sc.part) : partName(c.part)) + (p.chunks.length > 1 ? ` ${i + 1}` : ''), color: ch.color, soup: A.transformSoup(ch.geom.attributes.position.array, pose) }));
+    if (kids.length) out.push(kids.length === 1 ? Object.assign(kids[0], { name: compName(c) }) : { name: compName(c), children: kids });
+  }
+  return out;
+}
+function exportAs(f) {
+  const EX = window.PlanformExchange; if (!EX) return toast('The glTF and 3MF writer did not load. Reload the page.', true);
+  const items = exchangeItems(); if (!items.length) return toast('There are no loaded, visible components to export.', true);
+  const title = 'Assembly';
+  const data = f === 'gltf' ? EX.toGLTF(items, { title }) : f === 'glb' ? EX.toGLB(items, { title }) : EX.to3MF(items, { unit: UN ? UN.model3mf(docUnits) : 'millimeter', title, date: new Date().toISOString().slice(0, 10) });
+  const name = `${String(title).replace(/[^\w.-]+/g, '_') || 'assembly'}.${f}`;
+  downloadBlob(new Blob([data], { type: { gltf: 'model/gltf+json', glb: 'model/gltf-binary', '3mf': 'model/3mf' }[f] }), name);
+  toast(`Saved ${name}: ${items.length} component${items.length === 1 ? '' : 's'}${f === '3mf' ? ', in ' + (docUnits === 'in' ? 'inches' : 'millimetres') : ''}.`);
+}
+(() => {
+  const bar = document.querySelector('footer.status');
+  if (bar) {
+    const us = document.createElement('select');
+    us.id = 'unitSel'; us.setAttribute('aria-label', 'Document unit');
+    us.title = 'Document unit: lengths are typed and shown in it, and 3MF is written in it. Type 25mm or 1/2" to give a length in the other unit.';
+    us.innerHTML = '<option value="mm">mm</option><option value="in">inch</option>';
+    us.onchange = () => setDocUnits(us.value);
+    $('#coords').after(us);
+    // picking a component is a body pick; a mate, fastener or mirror pick is a face pick
+    if (SF) window.PlanformSelFilter.mount(bar, SF, { before: $('#mouseSel').closest('label') || $('#mouseSel'), short: { vertex: 'VERT' }, onChange: f => { $('#coords').textContent = f.describe() ? f.describe() + '.' : 'Picking anything.'; } });
+  }
+  const fb = document.querySelector('.filebar');
+  if (fb) {
+    const ex = document.createElement('select');
+    ex.className = 'btn'; ex.id = 'expSel'; ex.setAttribute('aria-label', 'Export the assembly');
+    ex.title = 'Export the assembly as 3MF (objects, colours and the document unit, for slicers), GLB or glTF (named meshes with colours, for viewers and the web)';
+    ex.innerHTML = '<option value="">Export…</option><option value="3mf">3MF</option><option value="glb">GLB</option><option value="gltf">glTF</option>';
+    ex.onchange = () => { const f = ex.value; ex.value = ''; if (f) exportAs(f); };
+    fb.insertBefore(ex, fb.firstChild);
+  }
+  if (UN) UN.bindFields($('#props'), () => docUnits);
+})();
+
+/* =================== boot =================== */
+const saved = read(KEY, null);
+if (saved && Array.isArray(saved.comps)) {
+  comps = saved.comps; mates = Array.isArray(saved.mates) ? saved.mates : []; nextId = saved.nextId || 1 + Math.max(0, ...comps.map(c => c.id), ...mates.map(m => +m.id || 0));
+  pats = saved.pats || []; explViews = saved.explViews || []; study = Object.assign({ motors: [], drivers: [], duration: 2, fps: 25 }, saved.study);
+  if (saved.configs && Array.isArray(saved.configs.list)) configs = saved.configs;
+  docUnits = saved.docUnits === 'in' ? 'in' : 'mm';
+}
+if (DOC) document.querySelector('.brand').hidden = true;
+readTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readTheme);
+new MutationObserver(readTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+applyMouse(); resize(); setDocUnits(docUnits, true);
+if (comps.length) { build(); lastSolve = solveExpanded(mates); }
+refresh(false);
+if (!comps.length) pendingFit = false;
+toast(comps.length ? 'Assembly opened. Loading its parts…' : 'New assembly. Insert a part to start.');
+// used by the browser check and the desktop app's self-test
+window.planformAsm = {
+  fits: fitsUI, pickFace(compId, tri) { pickClick({ comp: compId, tri }); },
+  get comps() { return comps; }, get mates() { return mates; }, get solve() { return lastSolve; }, parts,
+  insertPart, solveNow, bom: bomData, interference: () => A.interference(worldItems()),
+  addMate(type, a, b, extra) { const m = Object.assign({ id: nextId++, type, a, b }, extra); if (A.ROTARY.has(type)) setRef(m); pushUndo(); mates.push(m); return solveNow(true); },
+  get pats() { return pats; }, get explViews() { return explViews; }, get study() { return study; }, get playing() { return playing; },
+  fasten: (compId, tri, all) => fastenAt({ comp: compId, tri }, all), makePattern, holePattern: id => holePattern(byId(id)),
+  explode(i, t = 1) { explT = t; setExplode(i); }, autoExplode: autoExplodeNow, shownPose: id => shownPose(byId(id)),
+  addMotor(compId) { sel = compId; $('#bMotor').click(); }, runStudy, playStudy, stopPlay, contextFor, setCollide(v) { collide = v; },
+  repick(mateId, compId, tri) { const m = mates.find(x => x.id === mateId); startRepick(m); pickClick({ comp: compId, tri }); return m; }, refAt: (compId, tri) => refAt({ comp: compId, tri }).ref,
+  pickAt(compId, tri) { const c = byId(compId), pt = parts.get(c.part); const f = A.pickFeature(pt.soup, tri, pt.adj || (pt.adj = A.adjacency(pt.soup))); return { comp: compId, type: f.type, p: f.p, n: f.n, r: f.r }; },
+  ready: () => comps.every(c => { const pt = parts.get(c.part); return pt && pt.status !== 'loading' && !pt.refetch; }),
+  get loading() { return { queued: loadQ.length, now: loadingNow, frames: document.querySelectorAll('#hosts iframe').length }; },
+  setLightweight(v) { lightweight = !!v; refresh(false); }, get instanced() { return [...instG.values()].reduce((s, g) => s + (g.faces[0] ? g.faces[0].count : 0) + g.box.count, 0); },
+  project(id) { const c = byId(id), pt = parts.get(c.part), b = pt.bbox, m = A.toWorld(c.pose, [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2]); const v = new THREE.Vector3(...m).project(cam), r = canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
+  renderStats() { const s = performance.now(); for (let i = 0; i < 10; i++) renderer.render(scene, cam); return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ms: (performance.now() - s) / 10 }; },
+  get configs() { return configs; }, activateConfig: name => cfgUI && cfgUI.activate(name), nameOf, isFlex: id => isFlex(byId(id)),
+  setFlex(id, on) { const c = byId(id); if (on) c.flex = true; else { delete c.flex; delete c.flexPoses; } return solveNow(true); },
+  setPartConfig(id, name) { const c = byId(id); c.part = name ? `${baseOf(c.part)}@${name}` : baseOf(c.part); resolveWhenLoaded = true; refresh(true); },
+  pickAtInner(compId, inner, tri) { return refAt({ comp: compId, inner, tri }).ref; },
+  holePatternStack: (id, stack) => holePattern(byId(id), stack), mirror: (id, o, n, hand) => makeMirror(byId(id), o, n, hand),
+  check: o => runCheck(o), clearMarks, get marks() { return marks.children.length; }, checkInterference, runIfNow, seatItems,
+  library: { ready: () => libReady, get list() { return libList; }, get where() { return libWhere; }, save: (meta, partId, thumb) => libSave(meta, partId, thumb), insert: libInsert, del: async id => { await libStore.del(id); await libRefresh(); }, thumbnail: id => thumbnail(id == null ? null : byId(id)), openSave: openLibSave },
+};
+})();
+</script>
